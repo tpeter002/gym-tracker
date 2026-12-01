@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Download, FolderInput, Upload } from 'lucide-react';
+import { CircleCheck, CircleX, Download, FileSpreadsheet, FolderInput, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { changeSettings } from '../../lib/actions';
 import { analyzerOnline, isBlockedAsMixedContent, isReachable } from '../../lib/analyzer';
@@ -12,7 +12,7 @@ import { getState, replaceState } from '../../lib/store';
 import type { AppState } from '../../lib/types';
 import { fmtCount, fmtDateTime } from '../../lib/units';
 import { Segmented, Spinner, Switch } from '../../ui/controls';
-import { downloadBackup } from '../../ui/downloadBackup';
+import { downloadBackup, downloadStrongCSV } from '../../ui/downloads';
 import { LinkRow, Page, Section } from '../../ui/layout';
 import { ConfirmDialog } from '../../ui/overlays';
 import { Account } from './Account';
@@ -54,6 +54,7 @@ export function Settings({ state }: { state: AppState }) {
   };
 
   const blocked = isBlockedAsMixedContent(settings.analyzerURL, document.baseURI);
+  const hasFinished = state.workouts.some((workout) => workout.endedAt !== null);
 
   return (
     <Page title="Settings" back="/">
@@ -121,6 +122,10 @@ export function Settings({ state }: { state: AppState }) {
         <button className="row accent" onClick={() => backupInput.current?.click()}>
           <Upload size={22} aria-hidden />
           Restore Backup…
+        </button>
+        <button className="row accent" disabled={!hasFinished} onClick={() => downloadStrongCSV(state)}>
+          <FileSpreadsheet size={22} aria-hidden />
+          Export CSV (Strong Format)
         </button>
         <input
           ref={backupInput}

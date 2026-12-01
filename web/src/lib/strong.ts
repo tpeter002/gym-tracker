@@ -1,9 +1,11 @@
 import { guessEquipment, guessMuscle, newExercise, normalizeName } from './exercises';
 import { uid } from './ids';
 import type { AppState, Exercise, WeightUnit } from './types';
-import { parseDecimal, toKg } from './units';
+import { fromKg, parseDecimal, toDateInputValue, toKg } from './units';
+import { durationSeconds, finishedWorkouts, rowLabels, weightEach } from './workouts';
 
-// Workout history as read from a Strong export, before it touches the database.
+// Workout history as read from a Strong export, before it touches the database —
+// and, at the end, the way back: the log written out the way Strong writes its own.
 
 export interface ParsedSet {
   weight: number | null;
@@ -276,4 +278,60 @@ export function applyStrongImport(state: AppState, data: StrongImport, unit: Wei
     summary.workouts += 1;
   }
   return summary;
+}
+
+// --- the way out -------------------------------------------------------------------
+
+export const strongFilename = (now = Date.now()) => `gym-tracker-strong-${toDateInputValue(now)}.csv`;
+
+/** The newer layout's columns; the weight's names its unit. */
+const exportHeader = (unit: WeightUnit) => [
+  'Workout #', 'Date', 'Workout Name', 'Duration (sec)', 'Exercise Name', 'Set Order',
+  `Weight (${unit === 'kg' ? 'kg' : 'lbs'})`, 'Reps', 'RPE', 'Distance (meters)', 'Seconds', 'Notes', 'Workout Notes',
+];
+
+/** "2024-05-02 17:45:11", in local time: what parseStrongDate reads. */
+function strongDate(time: number): string {
+  const date = new Date(time);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${toDateInputValue(time)} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+const quoted = (text: string) => `"${text.replaceAll('"', '""')}"`;
+/** Two decimals at most, a point whatever the region: 80, 82.5, 61.25. */
+const plain = (value: number) => String(Math.round(value * 100) / 100);
+
+/**
+ * Every finished workout, oldest first, in the layout Strong exports today:
+ * one row per ticked set, semicolons between the columns. Weights are in
+ * `unit`, and dumbbells are counted one at a time, as Strong counts them.
+ * `parseStrongCSV` reads it back.
+ */
+export function exportStrongCSV(state: AppState, unit: WeightUnit = state.settings.unit): string {
+  const lines = [exportHeader(unit).join(';')];
+  [...finishedWorkouts(state)].reverse().forEach((workout, index) => {
+    const seconds = Math.round(durationSeconds(workout));
+    const start = [String(index + 1), strongDate(workout.startedAt), quoted(workout.name.trim() || 'Workout'), seconds > 0 ? String(seconds) : ''];
+    const row = (exercise: string, order: string, cells: { weight?: string; reps?: string; rpe?: string; notes?: string }) =>
+      lines.push([
+        ...start, quoted(exercise), order,
+        cells.weight ?? '', cells.reps ?? '', cells.rpe ?? '', '', '', quoted(cells.notes ?? ''), quoted(workout.notes),
+      ].join(';'));
+
+    for (const entry of workout.entries) {
+      const sets = entry.sets.filter((set) => set.isDone);
+      if (sets.length === 0) continue;
+      const labels = rowLabels(sets);
+      sets.forEach((set, number) => {
+        const each = weightEach(entry, set);
+        row(entry.exerciseName, labels[number], {
+          weight: each === null ? '' : plain(fromKg(unit, each)),
+          reps: set.reps === null ? '' : String(set.reps),
+          rpe: set.rpe === null ? '' : plain(set.rpe),
+        });
+      });
+      if (entry.notes.trim()) row(entry.exerciseName, 'Note', { notes: entry.notes });
+    }
+  });
+  return `${lines.join('\n')}\n`;
 }

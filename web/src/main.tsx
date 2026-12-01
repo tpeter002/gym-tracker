@@ -5,7 +5,7 @@ import { App } from './App';
 import { cloudConfig } from './lib/cloud/config';
 import { startSession } from './lib/cloud/session';
 import { getState, initStore } from './lib/store';
-import { downloadBackup } from './ui/downloadBackup';
+import { downloadBackup } from './ui/downloads';
 import './styles.css';
 
 // The router restores scroll positions itself (see router.ts).

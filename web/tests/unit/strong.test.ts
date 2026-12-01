@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { guessEquipment, guessMuscle } from '../../src/lib/exercises';
-import { csvRecords, parseStrongCSV, parseStrongDuration, setCount, StrongFormatError } from '../../src/lib/strong';
+import { guessEquipment, guessMuscle, seedLibrary } from '../../src/lib/exercises';
+import {
+  applyStrongImport, csvRecords, exportStrongCSV, parseStrongCSV, parseStrongDuration, setCount, strongFilename, StrongFormatError,
+} from '../../src/lib/strong';
+import { emptyState } from '../../src/lib/types';
+import type { AppState, Workout } from '../../src/lib/types';
+import { addExercise, finishWorkout, setBothDumbbells, startEmpty } from '../../src/lib/workouts';
 
 const local = (year: number, month: number, day: number, hour: number, minute: number, second: number) =>
   new Date(year, month - 1, day, hour, minute, second).getTime();
@@ -121,5 +126,112 @@ describe('rows of the newer export without a workout number', () => {
     ].join('\n');
     const result = parseStrongCSV(csv);
     expect(result.workouts.map((workout) => [workout.name, workout.exercises[0].sets.length])).toEqual([['Push', 1], ['Pull', 1], ['Legs', 2]]);
+  });
+});
+
+describe('exporting in Strong\'s format', () => {
+  const START = local(2026, 11, 2, 18, 5, 9);
+  const DAY = 86_400_000;
+
+  /** Adds an exercise to a running workout with the given ticked sets: [kg, reps, rpe?, warm-up?]. */
+  function log(state: AppState, workoutId: string, name: string, sets: [number | null, number | null, number?, boolean?][]) {
+    addExercise(state, workoutId, state.exercises.find((exercise) => exercise.name === name)!.id);
+    const entry = state.workouts.find((workout) => workout.id === workoutId)!.entries.at(-1)!;
+    entry.sets = sets.map(([weight, reps, rpe, isWarmup], index) =>
+      ({ id: `${entry.id}-${index}`, weight, reps, rpe: rpe ?? null, isWarmup: isWarmup === true, isDone: true }));
+    return entry;
+  }
+
+  /** A push day and, two days later, a pull day — and a third workout still running. */
+  function history(): { state: AppState; push: Workout; pull: Workout } {
+    const state = emptyState();
+    seedLibrary(state);
+    const pushId = startEmpty(state, START);
+    const push = state.workouts[0];
+    push.name = 'Push; "heavy"';
+    push.notes = 'Slept badly.\nStill fine.';
+    const bench = log(state, pushId, 'Bench Press (Barbell)', [[40, 10, undefined, true], [87.5, 8, 7.5], [87.5, 7]]);
+    bench.notes = 'Paused the first rep';
+    bench.sets.push({ id: 'unticked', weight: 90, reps: 5, rpe: null, isWarmup: false, isDone: false });
+    const press = log(state, pushId, 'Overhead Press (Dumbbell)', [[48, 10]]);
+    setBothDumbbells(state, pushId, press.id, true);
+    finishWorkout(state, pushId, START + 62 * 60_000 + 400);
+
+    const pullId = startEmpty(state, START + 2 * DAY);
+    const pull = state.workouts[1];
+    log(state, pullId, 'Pull Up', [[null, 9], [10, 5, 9]]);
+    finishWorkout(state, pullId, START + 2 * DAY);
+    pull.name = '   '; // finishing names a workout; a restored file may still hold one without
+
+    const runningId = startEmpty(state, START + 4 * DAY);
+    log(state, runningId, 'Squat (Barbell)', [[100, 5]]);
+    return { state, push, pull };
+  }
+
+  it('writes one row per ticked set, oldest workout first, the way Strong lays them out', () => {
+    const { state } = history();
+    const push = '1;2026-11-02 18:05:09;"Push; ""heavy""";3720;';
+    const notes = '"Slept badly.\nStill fine."';
+    expect(exportStrongCSV(state)).toBe([
+      'Workout #;Date;Workout Name;Duration (sec);Exercise Name;Set Order;Weight (kg);Reps;RPE;Distance (meters);Seconds;Notes;Workout Notes',
+      `${push}"Bench Press (Barbell)";W;40;10;;;;"";${notes}`,
+      `${push}"Bench Press (Barbell)";1;87.5;8;7.5;;;"";${notes}`,
+      `${push}"Bench Press (Barbell)";2;87.5;7;;;;"";${notes}`,
+      `${push}"Bench Press (Barbell)";Note;;;;;;"Paused the first rep";${notes}`,
+      // Typed in as the pair, written as one dumbbell, which is how Strong counts.
+      `${push}"Overhead Press (Dumbbell)";1;24;10;;;;"";${notes}`,
+      // A workout nobody named, with no length; a bodyweight set has no weight.
+      '2;2026-11-04 18:05:09;"Workout";;"Pull Up";1;;9;;;;"";""',
+      '2;2026-11-04 18:05:09;"Workout";;"Pull Up";2;10;5;9;;;"";""',
+      '',
+    ].join('\n'));
+  });
+
+  it('leaves out the workout still in progress and sets never ticked', () => {
+    const { state } = history();
+    const text = exportStrongCSV(state);
+    expect(text).not.toContain('Squat (Barbell)');
+    expect(text).not.toContain(';90;5;');
+    expect(exportStrongCSV(emptyState()).trim().split('\n')).toHaveLength(1); // the header alone
+  });
+
+  it('writes pounds when asked, and says so in the header', () => {
+    const { state } = history();
+    const [header, warmUp] = exportStrongCSV(state, 'lb').split('\n');
+    expect(header).toContain(';Weight (lbs);');
+    expect(warmUp).toContain(';W;88.18;10;'); // 40 kg
+    state.settings.unit = 'lb';
+    expect(exportStrongCSV(state).split('\n')[0]).toContain(';Weight (lbs);'); // the app's own unit unless told
+  });
+
+  it('is read back by the importer as the same history', () => {
+    const { state, push, pull } = history();
+    for (const unit of ['kg', 'lb'] as const) {
+      const parsed = parseStrongCSV(exportStrongCSV(state, unit));
+      expect(parsed.headerUnit).toBe(unit);
+      expect(parsed.skippedRows).toBe(0);
+
+      const restored = emptyState();
+      seedLibrary(restored);
+      const summary = applyStrongImport(restored, parsed, unit);
+      expect(summary).toEqual({ workouts: 2, sets: 6, newExercises: 0, alreadyImported: 0 });
+      const [first, second] = restored.workouts;
+      expect(first).toMatchObject({ name: push.name, startedAt: START, endedAt: START + 3_720_000, notes: push.notes });
+      expect(second).toMatchObject({ name: 'Workout', startedAt: pull.startedAt, endedAt: pull.startedAt, notes: '' });
+      expect(first.entries.map((entry) => [entry.exerciseName, entry.notes])).toEqual([
+        ['Bench Press (Barbell)', 'Paused the first rep'], ['Overhead Press (Dumbbell)', ''],
+      ]);
+      const sets = restored.workouts.flatMap((workout) => workout.entries.flatMap((entry) => entry.sets));
+      // To a tenth of a kilogram: pounds are written with two decimals.
+      expect(sets.map((set) => [set.weight === null ? null : Math.round(set.weight * 10) / 10, set.reps, set.rpe, set.isWarmup])).toEqual([
+        [40, 10, null, true], [87.5, 8, 7.5, false], [87.5, 7, null, false], [24, 10, null, false], [null, 9, null, false], [10, 5, 9, false],
+      ]);
+      // And importing the same file into the log it came from adds nothing.
+      expect(applyStrongImport(state, parsed, unit)).toMatchObject({ workouts: 0, alreadyImported: 2 });
+    }
+  });
+
+  it('names its file after the day', () => {
+    expect(strongFilename(local(2026, 12, 1, 9, 0, 0))).toBe('gym-tracker-strong-2026-12-01.csv');
   });
 });

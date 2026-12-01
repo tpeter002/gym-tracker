@@ -61,6 +61,11 @@ left out of backups and goes only to your analyzer, which uses it for that one r
 
 - **Settings → Download Backup** saves everything as one JSON file; **Restore Backup** loads it, replacing
   what is there. That is also how you move between browsers, devices or addresses.
+- **Settings → Export CSV (Strong Format)** writes the finished workouts as a table in the layout
+  Strong exports today — one row per set, semicolons between the columns, the unit in the header — for
+  apps that read Strong's files, or for a spreadsheet. Weights are in the unit the app shows, and
+  dumbbells are written one at a time, as Strong counts them. **Import from Strong** reads the file
+  back; reading it into another app has not been tried.
 - Clearing the browser's website data deletes the log. Safari can also remove a site's data when it
   hasn't been opened for seven days; a site added to the Home Screen is not affected.
 

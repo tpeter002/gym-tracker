@@ -61,6 +61,10 @@ left out of backups and goes only to your analyzer, which uses it for that one r
 
 - **Settings → Download Backup** saves everything as one JSON file; **Restore Backup** loads it, replacing
   what is there. That is also how you move between browsers, devices or addresses.
+- The Workout tab **reminds** you to download one: once five workouts have been finished since the
+  last backup, or a single one has gone two weeks without. **Remind Me Later** keeps it away for a
+  week. Restoring a backup counts as having one, as of the day the file was made. Settings shows when
+  the last one was downloaded. A copy with accounts never reminds: the log is kept elsewhere already.
 - **Settings → Export CSV (Strong Format)** writes the finished workouts as a table in the layout
   Strong exports today — one row per set, semicolons between the columns, the unit in the header — for
   apps that read Strong's files, or for a spreadsheet. Weights are in the unit the app shows, and

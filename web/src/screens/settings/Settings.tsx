@@ -10,9 +10,9 @@ import { STANDARDS_OPTIONS } from '../../lib/ranks';
 import { fmtRest, REST_CHOICES } from '../../lib/rest';
 import { getState, replaceState } from '../../lib/store';
 import type { AppState } from '../../lib/types';
-import { fmtCount, fmtDateTime } from '../../lib/units';
+import { fmtCount, fmtDate, fmtDateTime } from '../../lib/units';
 import { Segmented, Spinner, Switch } from '../../ui/controls';
-import { downloadBackup, downloadStrongCSV } from '../../ui/downloads';
+import { downloadStrongCSV, saveBackup } from '../../ui/downloads';
 import { LinkRow, Page, Section } from '../../ui/layout';
 import { ConfirmDialog } from '../../ui/overlays';
 import { Account } from './Account';
@@ -115,9 +115,10 @@ export function Settings({ state }: { state: AppState }) {
           <FolderInput className="row-icon" size={22} aria-hidden />
           Import from Strong
         </LinkRow>
-        <button className="row accent" onClick={() => downloadBackup(state)}>
+        <button className="row accent" onClick={saveBackup}>
           <Download size={22} aria-hidden />
           Download Backup
+          <span className="row-value small">{settings.lastBackupAt > 0 ? `Last: ${fmtDate(settings.lastBackupAt)}` : 'None yet'}</span>
         </button>
         <button className="row accent" onClick={() => backupInput.current?.click()}>
           <Upload size={22} aria-hidden />

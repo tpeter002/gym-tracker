@@ -15,6 +15,7 @@ describe('model settings', () => {
     expect(defaultSettings()).toEqual({
       unit: 'kg', effort: 'rpe', analyzerURL: '', modelProvider: '', models: NO_KEYS, apiKeys: NO_KEYS,
       autoExport: { strava: false, garmin: false }, restSeconds: 120, restSound: true, rankStandards: '', shareCode: '',
+      lastBackupAt: 0, backupSnoozedUntil: 0,
     });
     expect(modelChoice(defaultSettings())).toBeNull();
   });
@@ -38,6 +39,7 @@ describe('model settings', () => {
       models: { anthropic: 'claude-haiku-5-5', zai: '', openrouter: 'qwen/qwen3.8-flash', gemini: 'gemini-3.5-flash-lite' },
       apiKeys: { anthropic: '', zai: 'zai-key', openrouter: 'sk-or-key', gemini: '' },
       autoExport: { strava: true, garmin: false }, restSeconds: 90, restSound: false, rankStandards: 'women', shareCode: 'a1b2c3d4e5f6a7b8c9d0e1f2',
+      lastBackupAt: 1_795_000_000_000, backupSnoozedUntil: 1_795_600_000_000,
     };
     expect(normalizeSettings(settings)).toEqual(settings);
     // A copy all the way down: editing what comes out must never edit what went in.
@@ -102,9 +104,10 @@ describe('API keys and backups', () => {
     other.settings.modelProvider = 'zai';
     saveVideoLink(other, 'https://www.youtube.com/shorts/abcdefghijk');
 
-    const restored = restoreBackup(current, parseBackup(exportBackup(other)));
+    const restored = restoreBackup(current, parseBackup(exportBackup(other, 5_000)), 9_000);
 
-    expect(restored.settings).toEqual({ ...other.settings, apiKeys: current.settings.apiKeys });
+    // Besides the keys, what is this browser's own is when it last had a backup: now, the file's date.
+    expect(restored.settings).toEqual({ ...other.settings, apiKeys: current.settings.apiKeys, lastBackupAt: 5_000 });
     expect(restored.videos).toEqual(other.videos);
     expect(current.settings.modelProvider).toBe('openrouter'); // the state being replaced is left alone
   });

@@ -196,6 +196,10 @@ export interface Settings {
    * or two devices would empty each other's inbox.
    */
   shareCode: string;
+  /** When a backup was last downloaded in this browser, or restored into it; 0 when never. Like the code above, it stays here. */
+  lastBackupAt: number;
+  /** The reminder to download one keeps quiet until then (see backup.ts). Stays in this browser too. */
+  backupSnoozedUntil: number;
 }
 
 export interface AppState {
@@ -223,6 +227,8 @@ export const defaultSettings = (): Settings => ({
   restSound: true,
   rankStandards: '',
   shareCode: '',
+  lastBackupAt: 0,
+  backupSnoozedUntil: 0,
 });
 
 /** What the analyzer accepts as an inbox code. */
@@ -236,6 +242,7 @@ export const SHARE_CODE = /^[A-Za-z0-9_-]{8,64}$/;
 export function normalizeSettings(raw: unknown): Settings {
   const stored = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  const moment = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
   const flags = (value: unknown) => (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
   const table = (value: unknown) => {
     const entries = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
@@ -255,6 +262,8 @@ export function normalizeSettings(raw: unknown): Settings {
     restSound: stored.restSound !== false,
     rankStandards: stored.rankStandards === 'men' || stored.rankStandards === 'women' ? stored.rankStandards : '',
     shareCode: SHARE_CODE.test(text(stored.shareCode)) ? text(stored.shareCode) : '',
+    lastBackupAt: moment(stored.lastBackupAt),
+    backupSnoozedUntil: moment(stored.backupSnoozedUntil),
   };
 }
 

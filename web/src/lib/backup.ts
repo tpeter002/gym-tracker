@@ -22,11 +22,65 @@ export function exportBackup(state: AppState, now = Date.now()): string {
 }
 
 /** The settings that never leave the browser they were made in: not in a backup, not to an account. */
-export const ownToThisBrowser = (settings: Settings) => ({ apiKeys: settings.apiKeys, shareCode: settings.shareCode });
+export const ownToThisBrowser = (settings: Settings) => ({
+  apiKeys: settings.apiKeys,
+  shareCode: settings.shareCode,
+  lastBackupAt: settings.lastBackupAt,
+  backupSnoozedUntil: settings.backupSnoozedUntil,
+});
 
-/** What the app holds after restoring `backup` over `current`: everything from the file, plus this browser's own API keys and inbox. */
-export function restoreBackup(current: AppState, backup: Backup): AppState {
-  return { ...backup.state, settings: { ...backup.state.settings, ...ownToThisBrowser(current.settings) } };
+/**
+ * What the app holds after restoring `backup` over `current`: everything from
+ * the file, plus this browser's own API keys and inbox. The file is itself a
+ * backup of what the app now holds, so the time it was made counts as this
+ * browser's last backup (never a later one than now, whatever the file says).
+ */
+export function restoreBackup(current: AppState, backup: Backup, now = Date.now()): AppState {
+  const own = ownToThisBrowser(current.settings);
+  const lastBackupAt = Math.max(own.lastBackupAt, Math.min(backup.exportedAt ?? 0, now));
+  return { ...backup.state, settings: { ...backup.state.settings, ...own, lastBackupAt } };
+}
+
+// --- the reminder -------------------------------------------------------------------
+//
+// Without an account the log exists in one browser only. Once enough has been
+// logged since the last backup file, the Workout tab says so.
+
+const DAY = 86_400_000;
+/** This many workouts finished since the last backup are worth a reminder at once… */
+export const BACKUP_AFTER_WORKOUTS = 5;
+/** …and so is a single one that has gone this long without. */
+export const BACKUP_AFTER_DAYS = 14;
+/** How long "Remind Me Later" keeps the reminder away. */
+export const BACKUP_SNOOZE_DAYS = 7;
+
+export interface BackupReminder {
+  /** Workouts finished since the last backup. */
+  workouts: number;
+  /** null when no backup was ever downloaded in this browser. */
+  lastBackupAt: number | null;
+}
+
+/** What there is to remind of, if anything. A workout counts from the moment it was finished. */
+export function backupReminder(state: AppState, now = Date.now()): BackupReminder | null {
+  const { lastBackupAt, backupSnoozedUntil } = state.settings;
+  if (now < backupSnoozedUntil) return null;
+  const since = state.workouts.flatMap((workout) => (workout.endedAt !== null && workout.endedAt > lastBackupAt ? [workout.endedAt] : []));
+  if (since.length === 0) return null;
+  const waitedLongEnough = now - Math.min(...since) >= BACKUP_AFTER_DAYS * DAY;
+  if (since.length < BACKUP_AFTER_WORKOUTS && !waitedLongEnough) return null;
+  return { workouts: since.length, lastBackupAt: lastBackupAt > 0 ? lastBackupAt : null };
+}
+
+/** A backup was downloaded just now. */
+export function noteBackup(state: AppState, now = Date.now()): void {
+  state.settings.lastBackupAt = now;
+  state.settings.backupSnoozedUntil = 0;
+}
+
+/** "Remind Me Later". */
+export function snoozeBackupReminder(state: AppState, now = Date.now()): void {
+  state.settings.backupSnoozedUntil = now + BACKUP_SNOOZE_DAYS * DAY;
 }
 
 export interface Backup {
@@ -208,7 +262,7 @@ export function parseBackup(text: string): Backup {
       workouts,
       bodyWeights: distinct(list(data.bodyWeights, 'body weights', readBodyWeight)),
       videos: distinct(list(data.videos, 'videos', readVideo)),
-      // Keys and the inbox code are never taken from a file, whatever it claims to hold.
+      // Keys, the inbox code and this browser's backup bookkeeping are never taken from a file, whatever it claims to hold.
       settings: { ...normalizeSettings(data.settings), ...ownToThisBrowser(defaultSettings()) },
       libraryVersion: numOrNull(data.libraryVersion) ?? 0,
     },

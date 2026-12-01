@@ -135,6 +135,5 @@ processor and graphics chip.
   passes unnoticed.
 - **Friends' ranks side by side.** Agreed as worth doing; it needs accounts, so it follows the
   hosting work in [README.md](README.md).
-- **A reminder to download a backup** until the data is synced somewhere.
 - **Apple Health:** the iPhone app could write finished workouts to it (Health has no place for
   exercises or sets, so only the fact and the duration).

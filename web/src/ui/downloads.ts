@@ -1,4 +1,5 @@
-import { backupFilename, exportBackup } from '../lib/backup';
+import { backupFilename, exportBackup, noteBackup } from '../lib/backup';
+import { getState, update } from '../lib/store';
 import { exportStrongCSV, strongFilename } from '../lib/strong';
 import type { AppState } from '../lib/types';
 
@@ -15,6 +16,15 @@ function download(text: string, filename: string, type: string): void {
 /** A backup file of everything in `state`. */
 export function downloadBackup(state: AppState): void {
   download(exportBackup(state), backupFilename(), 'application/json');
+}
+
+/**
+ * A backup of what the app holds now, noted as this browser's latest. Whether
+ * the file was really kept is beyond a page's knowledge: asking for it counts.
+ */
+export function saveBackup(): void {
+  downloadBackup(getState());
+  update((draft) => noteBackup(draft));
 }
 
 /** The finished workouts as a spreadsheet in Strong's layout, for other apps to read. */

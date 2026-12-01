@@ -10,6 +10,7 @@ import { collectShared, ensureShareCode } from './lib/inbox';
 import { navigate, useRoute } from './lib/router';
 import { useSignal } from './lib/signal';
 import { storageStatus, update, useAppState } from './lib/store';
+import { updateReady } from './lib/updates';
 import type { AppState } from './lib/types';
 import { activeWorkout, deleteWorkout } from './lib/workouts';
 import { ActiveWorkout } from './screens/ActiveWorkout';
@@ -80,6 +81,7 @@ export function App() {
   const storage = useSignal(storageStatus);
   const conflict = useSignal(startConflict);
   const syncing = useSignal(syncState);
+  const newVersion = useSignal(updateReady);
   const section = route[0] ?? '';
   const active = activeWorkout(state);
   // The Workout tab shows the running workout as a card of its own.
@@ -127,6 +129,13 @@ export function App() {
       </nav>
 
       <main className="main">
+        {newVersion && (
+          <p className="banner note" role="status">
+            <span className="grow">A new version of the app is ready.</span>
+            {/* Everything logged is saved already; a workout in progress is there again after the reload. */}
+            <button className="bar-button strong" onClick={() => window.location.reload()}>Reload</button>
+          </p>
+        )}
         {storage === 'unavailable' && (
           <p className="banner" role="alert">
             This browser window doesn't allow websites to store data (a private window?), so nothing you log here will be kept.

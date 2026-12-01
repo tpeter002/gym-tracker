@@ -93,15 +93,14 @@ the system's own components.)
 
 **What the review flagged and is still open** (the rest of its list is fixed: contrast — now held
 to 4.5:1 by `web/tests/unit/colours.test.ts`, in dark mode too — the theme colour, a pressed state
-for menu items, where a question's focus starts, the rank ladder's 9.5px labels)
+for menu items, where a question's focus starts, the rank ladder's 9.5px labels, and a "new version —
+reload" notice for an app left open)
 
 - Type is sized in pixels, so the phone's text-size setting (Dynamic Type) is ignored.
 - The safe areas at the sides, for a phone held sideways, are handled in the stylesheet but have
   only been reasoned through: the browser tests have no notch. Look once on an iPhone, the largest
   ones included — sideways they get the sidebar layout.
 - A manifest names one background colour, so an installed copy launches light in dark mode too.
-- An app left open on the Home Screen keeps running the old build after an update: there is no
-  "new version — reload".
 
 **Approach:** an audit against the guidelines screen by screen, a design pass before any code, then
 the change. The before/after screenshot comparison used in the review (every page, phone and desktop,

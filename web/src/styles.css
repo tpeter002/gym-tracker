@@ -321,6 +321,10 @@ a.row:active, button.row:not(:disabled):active, a.row-main:active { background: 
   margin: 12px 0 0; padding: 12px 16px; border-radius: var(--radius);
   background: var(--surface); color: var(--red); font-size: 15px;
 }
+/* The topmost one clears the status bar, as a page's header does (viewport-fit=cover puts the page under it). */
+.main > .banner:first-child { margin-top: calc(12px + env(safe-area-inset-top)); }
+/* News rather than a warning, with the button that acts on it at the end. */
+.banner.note { display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 16px; color: var(--text); }
 
 /* Form controls */
 .field {

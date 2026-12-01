@@ -5,6 +5,7 @@ import { App } from './App';
 import { cloudConfig } from './lib/cloud/config';
 import { startSession } from './lib/cloud/session';
 import { getState, initStore } from './lib/store';
+import { watchForUpdates } from './lib/updates';
 import { downloadBackup } from './ui/downloads';
 import './styles.css';
 
@@ -74,5 +75,9 @@ void start().catch(() => root.render(<Crashed />));
 // Keeps a copy of the app in the browser so it opens without a connection.
 // Browsers only allow this on https and on localhost.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => void navigator.serviceWorker.register('./sw.js').catch(() => undefined));
+  const registration = new Promise<ServiceWorkerRegistration>((resolve, reject) => {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').then(resolve, reject));
+  });
+  registration.catch(() => undefined);
+  watchForUpdates(registration, { workers: navigator.serviceWorker, page: document, now: Date.now });
 }

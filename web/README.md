@@ -94,6 +94,11 @@ A build without those settings — `npm run build`, as above — contains none o
   Pages…), open it once, then Share → Add to Home Screen. From then on it opens without a connection.
   Browsers allow that only over https, which is why the Mac's `http://` address can't do it. Opening
   without a connection is tested in Chromium; it has not been tried on an iPhone yet.
+- **Updates:** a new build reaches the phone the next time the app is opened with a connection, and
+  takes over at once. A copy that is already open — on a Home Screen it can stay open for days — says
+  "A new version of the app is ready" with a **Reload** button, and asks the server for one when it
+  comes back to the front, at most once an hour. Reloading loses nothing: what is logged is saved
+  already, a workout in progress included.
 - A hosted copy can't call an `http://` analyzer (browsers block that). Either identify videos from the
   Mac's address and move the result with a backup, or run the analyzer behind https and enter its address
   under Settings → Video analyzer; the analyzer then needs `ALLOWED_ORIGINS=https://<where the app is

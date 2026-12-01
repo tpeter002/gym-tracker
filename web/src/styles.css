@@ -438,6 +438,19 @@ select.cell.unset { color: var(--text-2); }
 .check[aria-pressed='true'] { background: var(--green-fill); color: var(--on-accent); }
 .add-set { justify-content: center; min-height: 42px; color: var(--accent); font-size: 15px; font-weight: 500; }
 
+/* The plate calculator: one end of the bar, each plate as tall as it is heavy. */
+.plates { display: flex; align-items: center; justify-content: center; gap: 3px; padding: 18px 16px 8px; }
+.plates-bar { width: 34px; height: 12px; border-radius: 3px 0 0 3px; background: var(--fill-2); }
+.plates-bar.end { width: 18px; border-radius: 0 3px 3px 0; }
+.plate {
+  display: flex; align-items: center; justify-content: center;
+  /* Narrower when there are many, so a heavy bar still fits a phone. */
+  flex: 0 1 36px; min-width: 22px; height: calc(40px + var(--size) * 64px); border-radius: 7px;
+  background: var(--accent-fill); color: var(--on-accent);
+  font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.field.plate-weight { flex: none; width: 96px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
 /* A finished workout's sets: the number, or W, in a column of its own. */
 .set-number { width: 20px; font-weight: 600; }
 

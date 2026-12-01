@@ -133,7 +133,6 @@ processor and graphics chip.
 - **Supersets.**
 - **A best-set celebration** of its own: a new record that doesn't happen to cross a rank step
   passes unnoticed.
-- **Plate calculator** for barbell lifts.
 - **Friends' ranks side by side.** Agreed as worth doing; it needs accounts, so it follows the
   hosting work in [README.md](README.md).
 - **Export to CSV**, in Strong's format, so leaving is as easy as arriving.

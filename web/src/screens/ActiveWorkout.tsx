@@ -16,7 +16,7 @@ import {
 } from '../lib/units';
 import {
   addExercise, addSet, deleteSet, deleteWorkout, finishEditing, finishWorkout, hasCompletedSets, hasOpenSets,
-  moveEntry, previousSets, removeEntry, restoreWorkout, rowLabels, setWorkoutTimes, takesDumbbells, updateSet,
+  moveEntry, nextWeight, previousSets, removeEntry, restoreWorkout, rowLabels, setWorkoutTimes, takesDumbbells, updateSet,
 } from '../lib/workouts';
 import { webLink } from '../lib/videos';
 import { DecimalField, IntegerField } from '../ui/controls';
@@ -27,6 +27,7 @@ import { RankBadge, RankUpToast } from '../ui/RankBadge';
 import { RestChip } from '../ui/RestChip';
 import { useLiftRanks } from '../ui/useLiftRanks';
 import { ExercisePicker } from './ExercisePicker';
+import { PlateCalculator } from './PlateCalculator';
 
 /** How many fitting to-try exercises the workout lists before pointing at the picker. */
 const TO_TRY_SHOWN = 3;
@@ -317,61 +318,74 @@ interface EntryProps {
 
 /** One exercise block inside the active workout. */
 function EntrySection({ workoutId, entry, exercise, previous, rank, isFirst, isLast, unit, effort, rests }: EntryProps) {
+  const [showPlates, setShowPlates] = useState(false);
   const labels = rowLabels(entry.sets);
   const video = webLink(exercise?.videoURL ?? null);
   return (
-    <Section label={entry.exerciseName}>
-      <div className="entry-header">
-        <div className="grow">
-          <h2>{entry.exerciseName}</h2>
-          {takesDumbbells(exercise) && <DumbbellToggle workoutId={workoutId} entry={entry} />}
-          {exercise?.notes && <p className="caption secondary prewrap">{exercise.notes}</p>}
+    <>
+      <Section label={entry.exerciseName}>
+        <div className="entry-header">
+          <div className="grow">
+            <h2>{entry.exerciseName}</h2>
+            {takesDumbbells(exercise) && <DumbbellToggle workoutId={workoutId} entry={entry} />}
+            {exercise?.notes && <p className="caption secondary prewrap">{exercise.notes}</p>}
+          </div>
+          {rank && <RankBadge rank={rank} size={30} />}
+          {video && (
+            <a className="icon-button" href={video} target="_blank" rel="noreferrer" aria-label="Watch video">
+              <SquarePlay size={22} aria-hidden />
+            </a>
+          )}
+          <Menu
+            className="icon-button"
+            label={`${entry.exerciseName} options`}
+            items={[
+              { label: 'Move Up', disabled: isFirst, run: () => update((draft) => moveEntry(draft, workoutId, entry.id, -1)) },
+              { label: 'Move Down', disabled: isLast, run: () => update((draft) => moveEntry(draft, workoutId, entry.id, 1)) },
+              ...(exercise?.equipment === 'barbell' ? [{ label: 'Plate Calculator', run: () => setShowPlates(true) }] : []),
+              { label: 'Remove Exercise', destructive: true, run: () => update((draft) => removeEntry(draft, workoutId, entry.id)) },
+            ]}
+          >
+            <Ellipsis size={22} aria-hidden />
+          </Menu>
         </div>
-        {rank && <RankBadge rank={rank} size={30} />}
-        {video && (
-          <a className="icon-button" href={video} target="_blank" rel="noreferrer" aria-label="Watch video">
-            <SquarePlay size={22} aria-hidden />
-          </a>
-        )}
-        <Menu
-          className="icon-button"
-          label={`${entry.exerciseName} options`}
-          items={[
-            { label: 'Move Up', disabled: isFirst, run: () => update((draft) => moveEntry(draft, workoutId, entry.id, -1)) },
-            { label: 'Move Down', disabled: isLast, run: () => update((draft) => moveEntry(draft, workoutId, entry.id, 1)) },
-            { label: 'Remove Exercise', destructive: true, run: () => update((draft) => removeEntry(draft, workoutId, entry.id)) },
-          ]}
-        >
-          <Ellipsis size={22} aria-hidden />
-        </Menu>
-      </div>
 
-      <div className="set-grid set-head" aria-hidden>
-        <span>Set</span>
-        <span>Previous</span>
-        <span>{unit}</span>
-        <span>Reps</span>
-        <span>{effortTitle(effort)}</span>
-        <Check size={14} />
-      </div>
-      {entry.sets.map((set, index) => (
-        <SetRow
-          key={set.id}
-          workoutId={workoutId}
-          entryId={entry.id}
-          set={set}
-          label={labels[index]}
-          previous={previous[index]}
+        <div className="set-grid set-head" aria-hidden>
+          <span>Set</span>
+          <span>Previous</span>
+          <span>{unit}</span>
+          <span>Reps</span>
+          <span>{effortTitle(effort)}</span>
+          <Check size={14} />
+        </div>
+        {entry.sets.map((set, index) => (
+          <SetRow
+            key={set.id}
+            workoutId={workoutId}
+            entryId={entry.id}
+            set={set}
+            label={labels[index]}
+            previous={previous[index]}
+            unit={unit}
+            effort={effort}
+            rests={rests}
+          />
+        ))}
+        <button className="row add-set" onClick={() => update((draft) => addSet(draft, workoutId, entry.id))}>
+          <Plus size={16} aria-hidden />
+          Add Set
+        </button>
+      </Section>
+      {/* Beside the card, not in it: a card clips and rules off what it holds. */}
+      {showPlates && (
+        <PlateCalculator
+          exerciseName={entry.exerciseName}
           unit={unit}
-          effort={effort}
-          rests={rests}
+          startKg={nextWeight(entry.sets, previous)}
+          onClose={() => setShowPlates(false)}
         />
-      ))}
-      <button className="row add-set" onClick={() => update((draft) => addSet(draft, workoutId, entry.id))}>
-        <Plus size={16} aria-hidden />
-        Add Set
-      </button>
-    </Section>
+      )}
+    </>
   );
 }
 

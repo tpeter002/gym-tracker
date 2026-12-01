@@ -22,6 +22,7 @@ What it does that the iPhone app doesn't yet:
   [Routines](#routines), [Rest timer](#rest-timer) and [Editing a finished workout](#editing-a-finished-workout).
 - **One dumbbell or both**: each logged dumbbell exercise says how its weights were typed in — see
   [Dumbbell weights](#dumbbell-weights).
+- **A plate calculator** for barbell exercises — see [Plate calculator](#plate-calculator).
 - **Sharing from other apps** without a share extension — see
   [Sharing from Instagram, TikTok or YouTube](#sharing-from-instagram-tiktok-or-youtube).
 - **Choosing the model** that names a video's exercises, per browser — see [Saving videos](#saving-videos).
@@ -161,6 +162,17 @@ and **Cancel** puts everything back as it was. As when finishing, only ticked se
 
 The "Previous" column shows the session before the one being edited. Records, ranks and "Up next"
 follow the change by themselves; a copy already sent to Strava or Garmin Connect does not.
+
+## Plate calculator
+
+A barbell exercise in a running workout has **Plate Calculator** in its menu (•••). It opens on the
+weight of the set that is up next — what is typed into the first unticked row, or what that row did
+last time — and shows the plates for each end of the bar, heaviest first. The weight and the bar
+(20, 15 or 10 kg; 45, 35 or 15 lb) can be changed there; nothing in the workout changes.
+
+It reckons with the common plates — 25, 20, 15, 10, 5, 2.5 and 1.25 kg, or 45, 35, 25, 10, 5 and
+2.5 lb — as many of each as it takes, and says what is left over when a weight can't be made with
+them. The bar chosen is remembered until the app is closed.
 
 ## Dumbbell weights
 

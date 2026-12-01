@@ -189,6 +189,20 @@ export function previousSets(workouts: readonly Workout[], exerciseId: string, b
   return done.map((set) => ({ ...set, weight: dumbbellWeight(set.weight, lastBoth, both) }));
 }
 
+/**
+ * The weight of the set that is up next in an entry: what is typed into its
+ * first unticked row, else what that row did last time (`previous`, row for
+ * row), else the last weight ticked off. Null when none of them says.
+ */
+export function nextWeight(sets: readonly SetEntry[], previous: readonly SetEntry[]): number | null {
+  const index = sets.findIndex((set) => !set.isDone);
+  if (index >= 0) {
+    const coming = sets[index].weight ?? previous[index]?.weight ?? null;
+    if (coming !== null) return coming;
+  }
+  return sets.findLast((set) => set.isDone && set.weight !== null)?.weight ?? null;
+}
+
 export const hasCompletedSets = (workout: Workout) =>
   workout.entries.some((entry) => entry.sets.some((set) => set.isDone));
 

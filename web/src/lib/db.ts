@@ -94,6 +94,10 @@ export function saveChanges(db: IDBDatabase, before: AppState, after: AppState):
     }
     if (before.settings !== after.settings) tx.objectStore(META).put(after.settings, 'settings');
     if (before.libraryVersion !== after.libraryVersion) tx.objectStore(META).put(after.libraryVersion, 'libraryVersion');
+    // Sent off now rather than once each request has answered: a phone may
+    // put the page away in the moment after a tap, and whatever has not been
+    // committed by then is lost.
+    tx.commit?.();
   });
 }
 

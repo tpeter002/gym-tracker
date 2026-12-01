@@ -18,18 +18,20 @@ import { ConfirmDialog, Menu, Sheet } from '../ui/overlays';
 import { DumbbellToggle, WorkoutRow } from '../ui/parts';
 import { RankBadge } from '../ui/RankBadge';
 import { useLiftRanks } from '../ui/useLiftRanks';
+import { HistoryCalendar } from './HistoryCalendar';
 
 /** Every finished workout, newest first, grouped by month. */
 export function History({ state }: { state: AppState }) {
+  const finished = useMemo(() => finishedWorkouts(state), [state.workouts]);
   const months = useMemo(() => {
     const groups: { title: string; workouts: Workout[] }[] = [];
-    for (const workout of finishedWorkouts(state)) {
+    for (const workout of finished) {
       const title = fmtMonthYear(workout.startedAt);
       if (groups.at(-1)?.title === title) groups.at(-1)!.workouts.push(workout);
       else groups.push({ title, workouts: [workout] });
     }
     return groups;
-  }, [state.workouts]);
+  }, [finished]);
 
   return (
     <Page title="History" large>
@@ -38,6 +40,7 @@ export function History({ state }: { state: AppState }) {
           <p>Finished workouts appear here. You can also import your Strong history in Settings.</p>
         </EmptyState>
       )}
+      {finished.length > 0 && <HistoryCalendar workouts={finished} />}
       {months.map((month) => (
         <Section key={month.title} title={month.title} aside={fmtCount(month.workouts.length, 'workout')}>
           {month.workouts.map((workout) => <WorkoutRow key={workout.id} workout={workout} />)}

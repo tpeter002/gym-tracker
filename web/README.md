@@ -25,6 +25,7 @@ What it does that the iPhone app doesn't yet:
 - **A plate calculator** for barbell exercises — see [Plate calculator](#plate-calculator).
 - **Personal bests** celebrated as they happen — see [Personal bests](#personal-bests).
 - **A note when an exercise has stopped going up** — see [Standing still](#standing-still).
+- **A calendar** on the History tab — see [Calendar](#calendar).
 - **Sharing from other apps** without a share extension — see
   [Sharing from Instagram, TikTok or YouTube](#sharing-from-instagram-tiktok-or-youtube).
 - **Choosing the model** that names a video's exercises, per browser — see [Saving videos](#saving-videos).
@@ -198,6 +199,13 @@ weight. On a finished workout's page those sets carry a small trophy.
 - A set that also climbs a rank is told as the rank-up alone.
 - A finished workout shows only the bests that still stood when it ended: of two sets that each beat
   the last, the later one.
+
+## Calendar
+
+The History tab opens with a month: the days that were trained are filled in, today is ringed, and a
+tap on a trained day opens its workout — or lists them, on a day with more than one. The arrows step
+back as far as the log goes. Below it, **Workouts per week** draws the last twelve weeks as bars. Weeks
+begin on Monday, and a workout belongs to the day it was started on.
 
 ## Standing still
 

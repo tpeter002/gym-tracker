@@ -72,15 +72,18 @@ On a day with a hard session planned, suggest how much carbohydrate to aim for, 
 - Works without Yazio as a plain suggestion; with it, it could compare the suggestion with what
   was eaten.
 
-## A calendar and charts on the home page
+## A calendar and charts — the calendar is built, on History
 
-The Workout tab shows what is next; it could also show what has been.
+The History tab opens with a month calendar — trained days marked, a tap opening the day's workout —
+and workouts per week for the last twelve weeks (`web/src/screens/HistoryCalendar.tsx`).
 
-- A month calendar with the training days marked, and a tap opening the day's workout.
-- A few small charts, picked for being glanceable: workouts per week, volume per muscle group by
-  week, body weight, the overall rank over time.
-- Open question: which of them, and whether they belong on the home page or on a page of their own
-  — the home page on a phone is already the list of routines and things to try.
+Still open:
+
+- **Where it lives.** The idea was the home page; it was put on History because the Workout tab on
+  a phone is already the list of routines and things to try, and History is where "what has been"
+  is. Moving it is a matter of where the component is placed — the owner's call.
+- **The other charts:** volume per muscle group by week, the overall rank over time. (Body weight
+  has its chart on the Body tab.)
 
 ## Ranks by body part — built
 

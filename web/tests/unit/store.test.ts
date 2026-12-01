@@ -230,3 +230,116 @@ describe('for an account', () => {
     expect(db.saveChanges).not.toHaveBeenCalled();
   });
 });
+
+describe('a write on its way', () => {
+  /** A write the test finishes by hand: as slow as it likes, and able to fail. */
+  function slowWrite() {
+    let finish!: () => void;
+    let fail!: (error: Error) => void;
+    const promise = new Promise<void>((resolve, reject) => {
+      finish = resolve;
+      fail = reject;
+    });
+    return { promise, finish, fail };
+  }
+  /** Long enough for whatever was due at the end of the task to have happened. */
+  const endOfTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  async function opened() {
+    const store = await freshStore();
+    const stored = { ...store.emptyState(), exercises: [{ id: 'e1' }] as AppState['exercises'], libraryVersion: 99 };
+    db.loadState.mockResolvedValue(stored);
+    await store.initStore();
+    return { ...store, stored };
+  }
+
+  it('does not hold up the next one: each is handed to the database as soon as it is made', async () => {
+    const { update, whenSaved, storageStatus, stored } = await opened();
+    const first = slowWrite();
+    const second = slowWrite();
+    db.saveChanges.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+    update(startWorkout('Push'));
+    await endOfTask();
+    expect(db.saveChanges).toHaveBeenCalledTimes(1);
+    // The first is still on its way; a page put away now must not take the second with it.
+    update(startWorkout('Pull'));
+    await endOfTask();
+    expect(db.saveChanges).toHaveBeenCalledTimes(2);
+    const [one, two] = db.saveChanges.mock.calls;
+    expect(one[1]).toBe(stored);
+    expect(two[1]).toBe(one[2]); // from what the first will have left, not from what is there yet
+    expect(names(two[2])).toEqual(['Push', 'Pull']);
+
+    let settled = false;
+    void whenSaved().then(() => { settled = true; });
+    first.finish();
+    await endOfTask();
+    expect(settled).toBe(false); // "saved" means all of it
+    second.finish();
+    await whenSaved();
+    expect(storageStatus.get()).toBe('ok');
+
+    // And the next change builds on both.
+    update(startWorkout('Legs'));
+    await whenSaved();
+    expect(db.saveChanges).toHaveBeenCalledTimes(3);
+    expect(db.saveChanges.mock.calls[2][1]).toBe(two[2]);
+  });
+
+  it('that fails is made up for together with what was handed over after it', async () => {
+    const { update, whenSaved, storageStatus, stored } = await opened();
+    const first = slowWrite();
+    db.saveChanges.mockReturnValueOnce(first.promise); // the second, and all later ones, go through
+
+    update(startWorkout('Push'));
+    await endOfTask();
+    update(startWorkout('Pull'));
+    await endOfTask();
+    expect(db.saveChanges).toHaveBeenCalledTimes(2);
+
+    first.fail(new Error('AbortError'));
+    await whenSaved();
+    // The second went through, but on top of a write that never arrived: everything since
+    // what the database is known to hold is written again, once.
+    expect(db.saveChanges).toHaveBeenCalledTimes(3);
+    const again = db.saveChanges.mock.calls[2];
+    expect(again[1]).toBe(stored);
+    expect(names(again[2])).toEqual(['Push', 'Pull']);
+    expect(storageStatus.get()).toBe('ok');
+
+    update(startWorkout('Legs'));
+    await whenSaved();
+    expect(db.saveChanges).toHaveBeenCalledTimes(4);
+    expect(db.saveChanges.mock.calls[3][1]).toBe(again[2]);
+    expect(names(db.saveChanges.mock.calls[3][2])).toEqual(['Push', 'Pull', 'Legs']);
+  });
+
+  it('that fails for good leaves the next change to write everything from what the database holds', async () => {
+    const { update, whenSaved, storageStatus, readSaved, stored } = await opened();
+    db.saveChanges.mockRejectedValue(new Error('QuotaExceededError'));
+    update(startWorkout('Push'));
+    await endOfTask();
+    update(startWorkout('Pull'));
+    await whenSaved();
+    expect(storageStatus.get()).toBe('failed');
+    expect(await readSaved()).toBeNull();
+
+    db.saveChanges.mockClear().mockResolvedValue(undefined);
+    update(startWorkout('Legs'));
+    await whenSaved();
+    expect(db.saveChanges).toHaveBeenCalledTimes(1);
+    expect(db.saveChanges.mock.calls[0][1]).toBe(stored);
+    expect(names(db.saveChanges.mock.calls[0][2])).toEqual(['Push', 'Pull', 'Legs']);
+    expect(storageStatus.get()).toBe('ok');
+  });
+
+  it('is not started for a database that was let go of in the same breath', async () => {
+    db.openDatabase.mockResolvedValue({ name: 'the database', close: vi.fn() });
+    const { update, whenSaved, closeStore } = await opened();
+    update(startWorkout('Push'));
+    closeStore(); // before the end of the task, when the write would have been handed over
+    await whenSaved();
+    expect(db.saveChanges).not.toHaveBeenCalled();
+  });
+});

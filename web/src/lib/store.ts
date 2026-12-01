@@ -26,11 +26,20 @@ let databaseName = DB_NAME;
 let databaseSyncs = false;
 /**
  * What the database is known to hold: what was read from it, then each state
- * written in full. Every write goes from here to the current state, so a write
- * that failed is made up for by the next one instead of being lost for good.
+ * written in full. A write that failed is made up for from here, so it is not
+ * lost for good.
  */
 let persisted: AppState = appState.get();
-/** Writes happen one at a time, in the order they were asked for. */
+/**
+ * What the database will hold once every write handed to it so far has gone
+ * through. Each write goes from here to the current state, and is handed over
+ * without waiting for the one before: the database runs them in the order they
+ * were made, and a phone may put the page away before an earlier one is done.
+ */
+let handedOver: AppState = persisted;
+/** A write is due at the end of the task that is running; changes made until then go along in it. */
+let handOverDue = false;
+/** Settles once every write asked for so far has gone through, or has failed for good. */
 let saving: Promise<void> = Promise.resolve();
 let otherTabs: BroadcastChannel | null = null;
 let askedToPersist = false;
@@ -82,40 +91,86 @@ function commit(after: AppState): void {
   }
 }
 
+/** A write as handed to the database: from what, to what, and how it is going. */
+interface Write {
+  from: AppState;
+  target: AppState;
+  attempt: Promise<void>;
+}
+
 function save(): void {
-  if (!database) return;
+  if (!database || handOverDue) return;
+  handOverDue = true;
+  // As a microtask: at the end of this task, so a burst of changes is one write, yet before anything else gets a turn.
+  const handed = Promise.resolve().then(handOver);
+  // What came of each write is looked at one at a time, in the order they were made.
   saving = saving.then(async () => {
-    const target = appState.get();
-    if (target === persisted) return; // an earlier write in the queue already took this state along
-    if (!database) return; // let go of since this write was queued
-    try {
-      await write(target);
-    } catch {
-      // Let go of on purpose: opening it again would bring back a database that signing out is deleting.
-      if (closed) return;
-      // A phone may close the connection of a page it put to sleep. Opening it
-      // again is worth one try before telling the person nothing was saved.
+    const write = await handed;
+    if (write) await settle(write);
+  });
+}
+
+/** Starts writing whatever has changed since the last write was handed over. */
+function handOver(): Write | null {
+  handOverDue = false;
+  const target = appState.get();
+  if (!database || target === handedOver) return null;
+  const from = handedOver;
+  handedOver = target;
+  let attempt: Promise<void>;
+  try {
+    attempt = saveChanges(database, from, target);
+  } catch (error) {
+    attempt = Promise.reject(error); // a connection that has been closed refuses on the spot
+  }
+  attempt.catch(() => undefined); // looked at in `settle`, when its turn comes
+  return { from, target, attempt };
+}
+
+/** Takes note of how a write went, and makes up for it if it — or one it built on — did not go through. */
+async function settle({ from, target, attempt }: Write): Promise<void> {
+  let refused = false;
+  try {
+    await attempt;
+  } catch {
+    refused = true;
+  }
+  if (!refused && from === persisted) {
+    persisted = target;
+  } else {
+    // Let go of on purpose: opening it again would bring back a database that signing out is deleting.
+    if (closed) return;
+    // This write failed, or one before it did and this one only added to what is missing.
+    // Everything since what the database is known to hold goes in one write.
+    const everything = appState.get();
+    handedOver = everything;
+    if (everything !== persisted) {
       try {
-        const reopened = await openDatabase(databaseName, databaseSyncs);
-        if (closed) {
-          reopened.close();
-          return;
+        // A write that went through shows the connection is good. One that was
+        // refused may only mean a phone closed the connection of a page it put
+        // to sleep: opening it again is worth one try before telling the
+        // person nothing was saved.
+        if (refused) {
+          const reopened = await openDatabase(databaseName, databaseSyncs);
+          if (closed) {
+            reopened.close();
+            return;
+          }
+          database = reopened;
         }
-        database = reopened;
-        await write(target);
+        if (!database) return; // let go of since this write was made
+        await saveChanges(database, persisted, everything);
+        persisted = everything;
       } catch {
+        // The next write starts over from what the database really holds.
+        handedOver = persisted;
         storageStatus.set('failed');
         return;
       }
     }
-    storageStatus.set('ok');
-    otherTabs?.postMessage('changed');
-  });
-}
-
-async function write(target: AppState): Promise<void> {
-  await saveChanges(database!, persisted, target);
-  persisted = target;
+  }
+  storageStatus.set('ok');
+  otherTabs?.postMessage('changed');
 }
 
 /** Resolves once every change made so far has been written, or has failed to be. */
@@ -154,6 +209,7 @@ async function reload(): Promise<void> {
     // screen would make the change vanish until the next reload.
     if (appState.get() !== before) continue;
     persisted = loaded;
+    handedOver = loaded;
     appState.set(loaded);
     return;
   }
@@ -181,6 +237,7 @@ export async function initStore({ name = DB_NAME, syncs = false, seed = true }: 
     try {
       const loaded = await loadState(database);
       persisted = loaded;
+      handedOver = loaded;
       appState.set(loaded);
     } catch {
       // Not written to either: whatever is in there is better left alone than overwritten by an empty app.

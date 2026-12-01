@@ -153,6 +153,20 @@ def test_a_workout_with_nothing_special_still_reads_well():
     assert connectors.describe(request_for(empty).workout, "kg", "rpe") == "Logged by my own app automatically"
 
 
+def test_dumbbells_typed_in_as_the_pair_are_said_to_be():
+    press = {"name": "Overhead Press (Dumbbell)", "muscle": "shoulders", "sets": [{"weight": 48, "reps": 10}]}
+    pair = {**WORKOUT, "notes": "", "exercises": [{**press, "both_dumbbells": True}, WORKOUT["exercises"][1]]}
+    assert connectors.describe(request_for(pair).workout, "kg", "rpe") == (
+        "Overhead Press (Dumbbell) — both dumbbells together\nSet 1: 48 kg × 10\n\n"
+        "Pull Up\nSet 1: 9 reps @ RPE 9\n\n"
+        "Logged by my own app automatically"
+    )
+    # One dumbbell is what a reader assumes, and what an app that doesn't say gets.
+    for single in (press, {**press, "both_dumbbells": False}):
+        text = connectors.describe(request_for({**WORKOUT, "exercises": [single]}).workout, "kg", "rpe")
+        assert text.startswith("Overhead Press (Dumbbell)\nSet 1: 48 kg × 10")
+
+
 def test_numbers_drop_needless_zeros():
     assert [connectors.number(value) for value in (100.0, 87.5, 2.25, 0.126, 60.10)] == ["100", "87.5", "2.25", "0.13", "60.1"]
 

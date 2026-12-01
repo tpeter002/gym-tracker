@@ -125,6 +125,18 @@ describe('what the analyzer is sent', () => {
     expect(exercises.map((exercise) => [exercise.name, exercise.sets.length])).toEqual([['Bench Press (Barbell)', 2], ['Pull Up', 1]]);
   });
 
+  it('says when an exercise\'s weights are the two dumbbells together, and nothing when they are not', () => {
+    const { state, workout } = finished();
+    const exercises = () => (exportBody(state, workout).workout as { exercises: Record<string, unknown>[] }).exercises;
+    expect(exercises().some((exercise) => 'both_dumbbells' in exercise)).toBe(false);
+
+    workout.entries[0].bothDumbbells = true;
+    expect(exercises()[0].both_dumbbells).toBe(true);
+    expect('both_dumbbells' in exercises()[1]).toBe(false);
+    // The numbers go out as they were typed either way.
+    expect((exercises()[0].sets as { weight: number }[]).map((set) => set.weight)).toEqual([40, 87.5]);
+  });
+
   it('still names an exercise that has since been deleted', () => {
     const { state, workout } = finished();
     workout.entries[0].exerciseId = null;

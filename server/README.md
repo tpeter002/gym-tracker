@@ -159,6 +159,9 @@ Set 2: 87.5 kg × 7
 Logged by my own app automatically
 ```
 
+Weights are written as they were typed. A dumbbell exercise logged as the pair has "— both dumbbells
+together" after its name, since a reader would otherwise take the number for one dumbbell.
+
 You need an API application of your own (Strava requires a subscription to create one):
 
 1. At <https://www.strava.com/settings/api> create an application and set its "Authorization Callback

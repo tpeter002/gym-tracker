@@ -76,6 +76,7 @@ class ExerciseIn(BaseModel):
     name: str = Field(max_length=200)
     muscle: str = Field(default="", max_length=40)
     sets: list[SetIn] = Field(default_factory=list, max_length=200)
+    both_dumbbells: bool = False  # the weights are the two dumbbells together, not one
 
 
 class WorkoutIn(BaseModel):
@@ -158,7 +159,9 @@ def describe(workout: WorkoutIn, unit: str, effort: str) -> str:
     """The workout written out the way a strength app's Strava post reads: each exercise, then its sets."""
     blocks = []
     for exercise in workout.exercises:
-        lines, working = [exercise.name], 0
+        # The numbers are as typed; without this a reader takes 48 kg for one dumbbell.
+        heading = f"{exercise.name} — both dumbbells together" if exercise.both_dumbbells else exercise.name
+        lines, working = [heading], 0
         for item in exercise.sets:
             if item.warmup:
                 label = "Warm-up"

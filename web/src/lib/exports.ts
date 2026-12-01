@@ -132,6 +132,8 @@ export function exportBody(state: AppState, workout: Workout): Record<string, un
         sets: entry.sets.filter((set) => set.isDone).map((set) => ({
           weight: set.weight, reps: set.reps, rpe: set.rpe, warmup: set.isWarmup,
         })),
+        // The weights go as typed; this says they are the pair, so the service can say so too.
+        ...(entry.bothDumbbells ? { both_dumbbells: true } : {}),
       })).filter((exercise) => exercise.sets.length > 0),
     },
   };

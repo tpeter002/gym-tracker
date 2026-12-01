@@ -139,4 +139,3 @@ processor and graphics chip.
 - **A reminder to download a backup** until the data is synced somewhere.
 - **Apple Health:** the iPhone app could write finished workouts to it (Health has no place for
   exercises or sets, so only the fact and the duration).
-- **Strava:** say in the description when a dumbbell set was typed in as the pair.

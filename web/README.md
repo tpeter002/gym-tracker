@@ -188,7 +188,8 @@ The numbers themselves are never rewritten; the button changes how they are read
 - On the exercise's page, records and the top-set chart read every session the way the latest one
   was counted. The chart names the reps with the weight: "31.5 kg × 10".
 - Volume and ranks count one dumbbell, whichever way a session was typed in.
-- Workouts sent to Strava and Garmin Connect carry the numbers as typed.
+- Workouts sent to Strava and Garmin Connect carry the numbers as typed; an exercise counted as
+  the pair says so in the description ("— both dumbbells together").
 
 One dumbbell is the default, which is how Strong exports them.
 

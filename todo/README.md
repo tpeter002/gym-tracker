@@ -91,15 +91,15 @@ stays signed in and syncs after being offline.
 rather than by eye. (Decide first whether the native app in `ios/` is in scope too; it already uses
 the system's own components.)
 
-**What the review already flagged**
+**What the review flagged and is still open** (the rest of its list is fixed: contrast — now held
+to 4.5:1 by `web/tests/unit/colours.test.ts`, in dark mode too — the theme colour, a pressed state
+for menu items, where a question's focus starts, the rank ladder's 9.5px labels)
 
 - Type is sized in pixels, so the phone's text-size setting (Dynamic Type) is ignored.
-- Contrast: accent text on the tinted buttons is 4.04:1 and the search placeholder 3.73:1 in light
-  mode, both under the 4.5:1 the stylesheet promises. Dark mode was not looked at.
-- The manifest's theme colour and the page's differ; the background colour is light only.
-- Landscape: the left and right safe areas are not handled.
-- Menu items have no pressed state on touch; a confirmation dialog focuses itself rather than its
-  least destructive button; the rank ladder's labels are 9.5px because seven don't fit otherwise.
+- The safe areas at the sides, for a phone held sideways, are handled in the stylesheet but have
+  only been reasoned through: the browser tests have no notch. Look once on an iPhone, the largest
+  ones included — sideways they get the sidebar layout.
+- A manifest names one background colour, so an installed copy launches light in dark mode too.
 - An app left open on the Home Screen keeps running the old build after an update: there is no
   "new version — reload".
 

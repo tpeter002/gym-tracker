@@ -2,16 +2,29 @@ import { Check } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
+/**
+ * Whether the last thing the person did was press a key rather than tap or
+ * click. Someone at a keyboard needs focus put somewhere useful, and shown;
+ * after a tap, a ring around a button would only be a mark nobody asked for.
+ */
+let byKeyboard = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', () => { byKeyboard = true; }, true);
+  window.addEventListener('pointerdown', () => { byKeyboard = false; }, true);
+}
+
 /** Shows a <dialog> as a modal for as long as the component is mounted. */
 function useModal(onClose: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    // Focus goes to the field marked for it (React's autoFocus runs before the
-    // dialog is visible, when focusing does nothing), otherwise to the dialog
-    // as a whole rather than to whichever button happens to come first.
-    (dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog).focus();
+    // Focus goes to what is marked for it (React's autoFocus runs before the
+    // dialog is visible, when focusing does nothing): a sheet's first field
+    // always, a question's Cancel for someone at a keyboard. Otherwise to the
+    // dialog as a whole rather than to whichever button happens to come first.
+    const marked = byKeyboard ? '[data-autofocus]' : '[data-autofocus]:not([data-autofocus="keyboard"])';
+    (dialog.querySelector<HTMLElement>(marked) ?? dialog).focus();
     return () => dialog.close();
   }, []);
   return {
@@ -98,7 +111,8 @@ export function ConfirmDialog({ title, message, actions = [], cancelLabel = 'Can
             {action.label}
           </button>
         ))}
-        <button className="cancel" onClick={onClose}>{cancelLabel}</button>
+        {/* At a keyboard, focus starts on the answer that changes nothing: a stray Return or space is then harmless. */}
+        <button className="cancel" data-autofocus="keyboard" onClick={onClose}>{cancelLabel}</button>
       </div>
     </dialog>
   );

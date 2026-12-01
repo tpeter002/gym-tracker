@@ -263,7 +263,9 @@ npx playwright install chromium webkit # once
 npm run test:e2e                       # the built app in desktop Chromium and iPhone-sized WebKit
 ```
 
-`tests/unit` and `tests/e2e` have one file per feature. The browser tests stand in for the analyzer
+`tests/unit` and `tests/e2e` have one file per feature. `tests/unit/colours.test.ts` is the odd one out: it
+works out, from the stylesheet's colour tokens, the contrast of every text colour on the backgrounds it is
+used on, light and dark, and fails when one drops below 4.5:1. The browser tests stand in for the analyzer
 themselves, so they need neither the Mac service nor an API key; opening without a connection is
 tested in Chromium only. `tests/cloud` is the version with accounts; it runs against Firebase's
 emulators, started from [`../cloud`](../cloud/README.md#tests) with `npm run test:e2e` there. `tests/fixtures/backup-v1.json` is a backup in the format people have on

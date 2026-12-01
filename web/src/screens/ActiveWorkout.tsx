@@ -6,12 +6,12 @@ import { queueExports, sendWaiting } from '../lib/exports';
 import { stalled } from '../lib/progress';
 import { rankUps } from '../lib/ranks';
 import type { LiftRank, RankUp } from '../lib/ranks';
-import { skipRest, startRest } from '../lib/rest';
+import { restFor, skipRest, startRest } from '../lib/rest';
 import { goBack, navigate } from '../lib/router';
 import { getState, update } from '../lib/store';
 import { RANK_SETTLE_MS } from '../lib/timing';
 import { toTryFor } from '../lib/suggestions';
-import type { AppState, EffortScale, Exercise, SetEntry, WeightUnit, Workout, WorkoutEntry } from '../lib/types';
+import type { AppState, EffortScale, Exercise, SetEntry, Settings, WeightUnit, Workout, WorkoutEntry } from '../lib/types';
 import { EXPORT_TARGET_TITLES, EXPORT_TARGETS } from '../lib/types';
 import {
   effortChoices, effortText, effortTitle, effortValue, fmtNumber, fromDateTimeInputValue, fromKg, rpeFrom, setText,
@@ -32,6 +32,7 @@ import { RestChip } from '../ui/RestChip';
 import { useLiftRanks } from '../ui/useLiftRanks';
 import { ExercisePicker } from './ExercisePicker';
 import { PlateCalculator } from './PlateCalculator';
+import { RestPicker } from './RestPicker';
 
 /** How many fitting to-try exercises the workout lists before pointing at the picker. */
 const TO_TRY_SHOWN = 3;
@@ -280,8 +281,7 @@ export function ActiveWorkout({ state, workout, editing = false }: { state: AppS
           stalledFor={entry.exerciseId ? stalls.get(entry.exerciseId) : undefined}
           isFirst={index === 0}
           isLast={index === workout.entries.length - 1}
-          unit={state.settings.unit}
-          effort={state.settings.effort}
+          settings={state.settings}
           rests={!editing}
         />
       ))}
@@ -360,15 +360,16 @@ interface EntryProps {
   stalledFor: number | undefined;
   isFirst: boolean;
   isLast: boolean;
-  unit: WeightUnit;
-  effort: EffortScale;
+  settings: Settings;
   /** Whether ticking a set starts the rest timer: while logging, not while correcting an old workout. */
   rests: boolean;
 }
 
 /** One exercise block inside the active workout. */
-function EntrySection({ workoutId, entry, exercise, previous, rank, stalledFor, isFirst, isLast, unit, effort, rests }: EntryProps) {
+function EntrySection({ workoutId, entry, exercise, previous, rank, stalledFor, isFirst, isLast, settings, rests }: EntryProps) {
+  const { unit, effort } = settings;
   const [showPlates, setShowPlates] = useState(false);
+  const [showRest, setShowRest] = useState(false);
   const labels = rowLabels(entry.sets);
   const video = webLink(exercise?.videoURL ?? null);
   return (
@@ -394,6 +395,7 @@ function EntrySection({ workoutId, entry, exercise, previous, rank, stalledFor, 
               { label: 'Move Up', disabled: isFirst, run: () => update((draft) => moveEntry(draft, workoutId, entry.id, -1)) },
               { label: 'Move Down', disabled: isLast, run: () => update((draft) => moveEntry(draft, workoutId, entry.id, 1)) },
               ...(exercise?.equipment === 'barbell' ? [{ label: 'Plate Calculator', run: () => setShowPlates(true) }] : []),
+              ...(exercise && rests ? [{ label: 'Rest Between Sets…', run: () => setShowRest(true) }] : []),
               { label: 'Remove Exercise', destructive: true, run: () => update((draft) => removeEntry(draft, workoutId, entry.id)) },
             ]}
           >
@@ -419,7 +421,7 @@ function EntrySection({ workoutId, entry, exercise, previous, rank, stalledFor, 
             previous={previous[index]}
             unit={unit}
             effort={effort}
-            rests={rests}
+            restSeconds={rests ? restFor(exercise, settings) : 0}
           />
         ))}
         <button className="row add-set" onClick={() => update((draft) => addSet(draft, workoutId, entry.id))}>
@@ -428,6 +430,7 @@ function EntrySection({ workoutId, entry, exercise, previous, rank, stalledFor, 
         </button>
       </Section>
       {/* Beside the card, not in it: a card clips and rules off what it holds. */}
+      {showRest && exercise && <RestPicker exercise={exercise} settings={settings} onClose={() => setShowRest(false)} />}
       {showPlates && (
         <PlateCalculator
           exerciseName={entry.exerciseName}
@@ -449,10 +452,11 @@ interface SetRowProps {
   previous: SetEntry | undefined;
   unit: WeightUnit;
   effort: EffortScale;
-  rests: boolean;
+  /** How long the rest that ticking this set starts is; 0 for none. */
+  restSeconds: number;
 }
 
-const SetRow = memo(function SetRow({ workoutId, entryId, set, label, previous, unit, effort, rests }: SetRowProps) {
+const SetRow = memo(function SetRow({ workoutId, entryId, set, label, previous, unit, effort, restSeconds }: SetRowProps) {
   const repsField = useRef<HTMLInputElement>(null);
   const change = (patch: Partial<SetEntry>) => update((draft) => updateSet(draft, workoutId, entryId, set.id, patch));
 
@@ -466,7 +470,7 @@ const SetRow = memo(function SetRow({ workoutId, entryId, set, label, previous, 
     const reps = set.reps ?? previous?.reps ?? null;
     if (reps === null) return repsField.current?.focus(); // nothing to log yet
     change({ weight, reps, isDone: true });
-    if (rests) startRest(getState().settings);
+    startRest(getState().settings, Date.now(), restSeconds);
   };
 
   const shownEffort = set.rpe === null ? null : effortValue(effort, set.rpe);

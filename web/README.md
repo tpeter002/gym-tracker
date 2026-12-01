@@ -163,6 +163,12 @@ Ticking a set off starts a countdown beside **Finish**. A tap on it adds 30 seco
 it runs out it says "Rest over" for a few seconds and goes away. **Settings → Rest between sets**
 sets its length (two minutes unless changed), switches it off, and switches its sound.
 
+An exercise can have a length of its own — a heavy squat wants longer than a curl. In a running
+workout it is **Rest Between Sets…** in the exercise's menu (•••); it is also in the exercise's
+editor, and shown on its page. It is kept with the exercise, so every later workout rests as long
+after it. **Off** gives that exercise no rest at all, and an exercise given a length keeps its rest
+even when the timer is switched off in Settings; **As in Settings** puts it back.
+
 The sound is two short beeps, scheduled when the rest starts — browsers only let a page make sound in
 answer to a tap. It can only be heard while the app is on screen: a phone that locks, or another app
 in front, stops the page. It was tested with a stand-in for the browser's sound, not by ear and not

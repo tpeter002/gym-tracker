@@ -18,6 +18,7 @@ import { DumbbellToggle, ExerciseLabel } from '../ui/parts';
 import { RankBadge, RankProgress } from '../ui/RankBadge';
 import { useLiftRanks } from '../ui/useLiftRanks';
 import { ExerciseEditor } from './ExerciseEditor';
+import { restTitle } from './RestPicker';
 
 /** The exercise library: built-ins plus your own, searchable. */
 export function Exercises({ state }: { state: AppState }) {
@@ -132,6 +133,7 @@ export function ExerciseDetail({ state, exercise }: { state: AppState; exercise:
       <Section footer="Exercises marked “Want to try” are listed first when you add exercises to a workout.">
         <ValueRow label="Muscle group" value={muscleTitle(exercise.muscle)} />
         <ValueRow label="Equipment" value={equipmentTitle(exercise.equipment)} />
+        {exercise.restSeconds !== undefined && <ValueRow label="Rest between sets" value={restTitle(exercise.restSeconds)} />}
         {video && (
           <a className="row accent" href={video} target="_blank" rel="noreferrer">
             <SquarePlay size={22} aria-hidden />

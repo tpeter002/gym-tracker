@@ -82,6 +82,11 @@ export interface Exercise {
   /** On the to-try list — put there by a saved video or by hand — until it is done in a workout. */
   wantToTry: boolean;
   createdAt: number;
+  /**
+   * How long the rest after a set of this exercise is, in seconds; 0 for none.
+   * Absent means as long as Settings say, which is what most exercises do.
+   */
+  restSeconds?: number;
 }
 
 export interface SetEntry {
@@ -184,7 +189,7 @@ export interface Settings {
   apiKeys: Record<ModelProvider, string>;
   /** Whether a workout is sent to each connected service as soon as it is finished. */
   autoExport: Record<ExportTarget, boolean>;
-  /** How long the rest between sets is, in seconds; 0 switches the timer off. */
+  /** How long the rest between sets is, in seconds; 0 switches the timer off. An exercise may have a length of its own. */
   restSeconds: number;
   /** Whether the end of a rest is marked with a sound. */
   restSound: boolean;
@@ -231,6 +236,11 @@ export const defaultSettings = (): Settings => ({
   backupSnoozedUntil: 0,
 });
 
+/** A rest's length as whole seconds, from storage or a file; null for anything that isn't one (an hour is the most). */
+export function restLength(value: unknown): number | null {
+  return typeof value === 'number' && value >= 0 && value <= 3600 ? Math.round(value) : null;
+}
+
 /** What the analyzer accepts as an inbox code. */
 export const SHARE_CODE = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -257,8 +267,7 @@ export function normalizeSettings(raw: unknown): Settings {
     apiKeys: table(stored.apiKeys),
     autoExport: { strava: flags(stored.autoExport).strava === true, garmin: flags(stored.autoExport).garmin === true },
     // Settings from before the timer existed get it switched on, like a new browser.
-    restSeconds: typeof stored.restSeconds === 'number' && stored.restSeconds >= 0 && stored.restSeconds <= 3600
-      ? Math.round(stored.restSeconds) : defaultSettings().restSeconds,
+    restSeconds: restLength(stored.restSeconds) ?? defaultSettings().restSeconds,
     restSound: stored.restSound !== false,
     rankStandards: stored.rankStandards === 'men' || stored.rankStandards === 'women' ? stored.rankStandards : '',
     shareCode: SHARE_CODE.test(text(stored.shareCode)) ? text(stored.shareCode) : '',

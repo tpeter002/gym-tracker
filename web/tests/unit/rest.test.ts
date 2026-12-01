@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { extendRest, fmtRest, rest, REST_CHOICES, restLeft, skipRest, startRest } from '../../src/lib/rest';
-import { defaultSettings, normalizeSettings } from '../../src/lib/types';
+import { exportBackup, parseBackup } from '../../src/lib/backup';
+import { applyChanges, cloudView, readRemote, recordKey } from '../../src/lib/cloud/records';
+import { saveExercise, seedLibrary } from '../../src/lib/exercises';
+import { extendRest, fmtRest, rest, REST_CHOICES, restFor, restLeft, setExerciseRest, skipRest, startRest } from '../../src/lib/rest';
+import { defaultSettings, emptyState, normalizeSettings } from '../../src/lib/types';
+import type { AppState } from '../../src/lib/types';
 
 // The rest between sets: when it starts, how long is left, and the settings behind it.
 
@@ -77,5 +81,87 @@ describe('its settings', () => {
       expect(normalizeSettings({ restSeconds: stored }).restSeconds).toBe(120);
     }
     expect(normalizeSettings({ restSound: 'no' }).restSound).toBe(true);
+  });
+});
+
+describe('an exercise with a rest length of its own', () => {
+  function library(): { state: AppState; squat: AppState['exercises'][number]; curl: AppState['exercises'][number] } {
+    const state = emptyState();
+    seedLibrary(state);
+    const named = (name: string) => state.exercises.find((exercise) => exercise.name === name)!;
+    return { state, squat: named('Squat (Barbell)'), curl: named('Bicep Curl (Dumbbell)') };
+  }
+
+  it('rests as long as Settings say until it is given one', () => {
+    const { state, squat } = library();
+    expect('restSeconds' in squat).toBe(false);
+    expect(restFor(squat, state.settings)).toBe(120);
+    state.settings.restSeconds = 90;
+    expect(restFor(squat, state.settings)).toBe(90);
+    expect(restFor(undefined, state.settings)).toBe(90); // an exercise deleted since
+  });
+
+  it('keeps its own length whatever Settings say, and none at all when that is 0', () => {
+    const { state, squat, curl } = library();
+    setExerciseRest(state, squat.id, 240);
+    setExerciseRest(state, curl.id, 0);
+    expect(restFor(squat, state.settings)).toBe(240);
+    expect(restFor(curl, state.settings)).toBe(0);
+    state.settings.restSeconds = 0; // the timer switched off: the exercise that asked for one still gets it
+    expect(restFor(squat, state.settings)).toBe(240);
+  });
+
+  it('goes back to what Settings say when its own is taken away', () => {
+    const { state, squat } = library();
+    setExerciseRest(state, squat.id, 240);
+    setExerciseRest(state, squat.id, null);
+    expect('restSeconds' in squat).toBe(false);
+    expect(restFor(squat, state.settings)).toBe(120);
+    setExerciseRest(state, 'no-such-exercise', 60); // nothing to give it to
+    setExerciseRest(state, squat.id, 44.6);
+    expect(squat.restSeconds).toBe(45);
+  });
+
+  it('starts a rest of that length, with the sound set for its end', () => {
+    startRest(two, NOW, 240);
+    expect(restLeft(rest.get()!, NOW)).toBe(240);
+    skipRest();
+    startRest(two, NOW, 0); // an exercise that wants none
+    expect(rest.get()).toBeNull();
+    startRest({ restSeconds: 0, restSound: false }, NOW, 45); // the timer is off, this exercise's is not
+    expect(restLeft(rest.get()!, NOW)).toBe(45);
+  });
+
+  it('keeps its length through an edit of the exercise', () => {
+    const { state, squat } = library();
+    setExerciseRest(state, squat.id, 240);
+    saveExercise(state, { name: 'Squat (Barbell)', muscle: 'quads', equipment: 'barbell', notes: 'Brace.', videoURL: '' }, squat.id);
+    expect(squat.restSeconds).toBe(240);
+  });
+
+  it('travels in a backup, and only as a sensible length', () => {
+    const { state, squat, curl } = library();
+    setExerciseRest(state, squat.id, 240);
+    setExerciseRest(state, curl.id, 0);
+    const restored = parseBackup(exportBackup(state)).state;
+    expect(restored.exercises).toEqual(state.exercises);
+    expect(restored.exercises.find((exercise) => exercise.id === curl.id)!.restSeconds).toBe(0);
+
+    const file = JSON.parse(exportBackup(state)) as { data: { exercises: Record<string, unknown>[] } };
+    const lengths = ['90', -5, 1e9, null, Number.NaN, 61.4];
+    lengths.forEach((length, index) => { file.data.exercises[index].restSeconds = length; });
+    const read = parseBackup(JSON.stringify(file)).state.exercises.slice(0, lengths.length);
+    expect(read.map((exercise) => exercise.restSeconds)).toEqual([undefined, undefined, undefined, undefined, undefined, 61]);
+    expect('restSeconds' in read[0]).toBe(false);
+  });
+
+  it('follows the exercise to an account and back', () => {
+    const { state, squat } = library();
+    setExerciseRest(state, squat.id, 240);
+    const key = recordKey('exercises', squat.id);
+    const change = readRemote({ key, kind: 'exercises', payload: cloudView(state).get(key)!, deleted: false, format: 1, at: 1 })!;
+    const other = library().state;
+    applyChanges(other, [change]);
+    expect(other.exercises.find((exercise) => exercise.id === squat.id)!.restSeconds).toBe(240);
   });
 });

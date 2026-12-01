@@ -1,5 +1,5 @@
 import { signal } from './signal';
-import type { Settings } from './types';
+import type { AppState, Exercise, Settings } from './types';
 
 // The pause between sets. Ticking a set off starts the clock. It is kept in
 // memory only: a reload forgets it, and nothing about it is saved.
@@ -29,11 +29,30 @@ export function fmtRest(seconds: number): string {
 /** Whole seconds still to go, counted the way a countdown is read: 1 until the very end, never below 0. */
 export const restLeft = (value: Rest, now = Date.now()) => Math.max(0, Math.ceil((value.endsAt - now) / 1000));
 
-/** Starts the rest the settings ask for (none, when the timer is off). A rest already running is replaced. */
-export function startRest(settings: Pick<Settings, 'restSeconds' | 'restSound'>, now = Date.now()): void {
-  if (settings.restSeconds <= 0) return;
-  rest.set({ endsAt: now + settings.restSeconds * 1000 });
-  scheduleTone(settings.restSound ? settings.restSeconds : null);
+/**
+ * How long the rest after a set of `exercise` is: its own length when it has
+ * one, otherwise what Settings say. 0 means none.
+ */
+export const restFor = (exercise: Pick<Exercise, 'restSeconds'> | undefined, settings: Pick<Settings, 'restSeconds'>): number =>
+  exercise?.restSeconds ?? settings.restSeconds;
+
+/** Gives an exercise a rest length of its own; null puts it back to what Settings say. */
+export function setExerciseRest(state: AppState, exerciseId: string, seconds: number | null): void {
+  const exercise = state.exercises.find((candidate) => candidate.id === exerciseId);
+  if (!exercise) return;
+  if (seconds === null) delete exercise.restSeconds;
+  else exercise.restSeconds = Math.max(0, Math.round(seconds));
+}
+
+/**
+ * Starts the rest the settings ask for (none, when the timer is off) — or one
+ * of `seconds`, for an exercise with a length of its own. A rest already
+ * running is replaced.
+ */
+export function startRest(settings: Pick<Settings, 'restSeconds' | 'restSound'>, now = Date.now(), seconds = settings.restSeconds): void {
+  if (seconds <= 0) return;
+  rest.set({ endsAt: now + seconds * 1000 });
+  scheduleTone(settings.restSound ? seconds : null);
 }
 
 /** Makes the rest longer; one that is already over starts again from now. */

@@ -124,8 +124,8 @@ processor and graphics chip.
 - **A routine built from scratch, and one that keeps up.** A routine is a finished workout saved
   under a name; it can't be put together without doing it once, and it doesn't follow later
   sessions unless a newer workout is saved under the same name.
-- **Rest timer, further:** a length per exercise, and a way to be told when the phone is locked
-  (a web page can't; the iPhone app could).
+- **Rest timer, further:** a way to be told when the phone is locked (a web page can't; the iPhone
+  app could).
 - **Supersets.**
 - **Friends' ranks side by side.** Agreed as worth doing; it needs accounts, so it follows the
   hosting work in [README.md](README.md).

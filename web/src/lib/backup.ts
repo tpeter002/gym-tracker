@@ -1,4 +1,4 @@
-import { defaultSettings, EQUIPMENT, EXPORT_TARGETS, MUSCLE_GROUPS, normalizeSettings } from './types';
+import { defaultSettings, EQUIPMENT, EXPORT_TARGETS, MUSCLE_GROUPS, normalizeSettings, restLength } from './types';
 import type { AppState, BodyWeight, Exercise, ExerciseSuggestion, ExportState, SavedVideo, SetEntry, Settings, Workout, WorkoutEntry } from './types';
 import { toDateInputValue } from './units';
 import { ROUTINE_NAME_MAX } from './workouts';
@@ -119,18 +119,23 @@ const numOrNull = (value: unknown) => (typeof value === 'number' && Number.isFin
 const oneOf = <T extends string>(values: readonly T[], value: unknown, fallback: T): T =>
   (values as readonly unknown[]).includes(value) ? (value as T) : fallback;
 
-const readExercise = (raw: Raw): Exercise => ({
-  id: id(raw, 'exercise'),
-  name: str(raw.name),
-  muscle: oneOf(MUSCLE_GROUPS, raw.muscle, 'other'),
-  equipment: oneOf(EQUIPMENT, raw.equipment, 'other'),
-  isCustom: raw.isCustom === true,
-  notes: str(raw.notes),
-  videoURL: strOrNull(raw.videoURL),
-  videoId: strOrNull(raw.videoId),
-  wantToTry: raw.wantToTry === true,
-  createdAt: numOrNull(raw.createdAt) ?? 0,
-});
+const readExercise = (raw: Raw): Exercise => {
+  const exercise: Exercise = {
+    id: id(raw, 'exercise'),
+    name: str(raw.name),
+    muscle: oneOf(MUSCLE_GROUPS, raw.muscle, 'other'),
+    equipment: oneOf(EQUIPMENT, raw.equipment, 'other'),
+    isCustom: raw.isCustom === true,
+    notes: str(raw.notes),
+    videoURL: strOrNull(raw.videoURL),
+    videoId: strOrNull(raw.videoId),
+    wantToTry: raw.wantToTry === true,
+    createdAt: numOrNull(raw.createdAt) ?? 0,
+  };
+  const rest = restLength(raw.restSeconds);
+  if (rest !== null) exercise.restSeconds = rest;
+  return exercise;
+};
 
 const readSet = (raw: Raw): SetEntry => ({
   id: id(raw, 'set'),

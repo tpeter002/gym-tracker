@@ -159,3 +159,70 @@ test('the rest ends with the workout, and correcting an old workout starts none'
   await page.getByRole('button', { name: 'Start Empty Workout' }).click();
   await expectNoRest(page);
 });
+
+test('an exercise can have a rest length of its own, kept with the exercise', async ({ page }) => {
+  await startBench(page);
+  await addExercise(page, 'squat', 'Squat (Barbell)');
+  const squat = page.getByRole('region', { name: 'Squat (Barbell)' });
+  const picker = page.getByRole('dialog', { name: 'Rest Between Sets' });
+  const openPicker = async (exercise: string) => {
+    await page.getByRole('button', { name: `${exercise} options` }).click();
+    await page.getByRole('menuitem', { name: 'Rest Between Sets…' }).click();
+    await expect(picker).toBeVisible();
+  };
+
+  // Until told otherwise it rests as long as Settings say.
+  await openPicker('Squat (Barbell)');
+  await expect(picker.getByRole('button', { name: 'As in Settings (2:00)' })).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByRole('button', { name: '4:00' }).click();
+  await expect(picker).toBeHidden();
+
+  await squat.getByRole('button', { name: 'Mark set as done' }).first().click();
+  await expect(chip(page)).toHaveText(/^(4:00|3:5\d)$/);
+  // The bench press beside it still rests the usual two minutes.
+  await tick(page);
+  await expect(chip(page)).toHaveText(/^(2:00|1:5\d)$/);
+
+  // None at all for this one: ticking leaves the rest that is running alone, and starts no other.
+  await openPicker('Squat (Barbell)');
+  await expect(picker.getByRole('button', { name: '4:00' })).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByRole('button', { name: 'Off' }).click();
+  await chip(page).click();
+  await page.getByRole('menuitem', { name: 'Skip Rest' }).click();
+  await squat.getByRole('button', { name: 'Mark set as done' }).first().click();
+  await expectNoRest(page);
+
+  // It is the exercise's, not this workout's: its page shows it, and its editor can change it.
+  await openPicker('Squat (Barbell)');
+  await picker.getByRole('button', { name: '3:00' }).click();
+  await page.goto('/#/exercises');
+  await page.getByRole('searchbox').fill('squat barbell');
+  await page.getByRole('main').getByRole('link', { name: /^Squat \(Barbell\)/ }).click();
+  await expect(page.getByRole('main')).toContainText('Rest between sets3:00');
+  await page.getByRole('button', { name: 'Exercise options' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit Exercise' });
+  await expect(editor.getByLabel('Rest between sets')).toHaveValue('180');
+  await editor.getByLabel('Rest between sets').selectOption({ label: 'As in Settings (2:00)' });
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('main')).not.toContainText('Rest between sets');
+
+  // Back in the workout, the squat rests like everything else again.
+  await page.goto('/#/workout');
+  await squat.getByRole('button', { name: 'Mark set as done' }).first().click();
+  await expect(chip(page)).toHaveText(/^(2:00|1:5\d)$/);
+});
+
+test('with the timer off in Settings, an exercise given a rest still gets it', async ({ page }) => {
+  await startBench(page);
+  await page.goto('/#/settings');
+  await page.getByLabel('Rest timer').selectOption({ label: 'Off' });
+  await page.goto('/#/workout');
+  await page.getByRole('button', { name: 'Bench Press (Barbell) options' }).click();
+  await page.getByRole('menuitem', { name: 'Rest Between Sets…' }).click();
+  const picker = page.getByRole('dialog', { name: 'Rest Between Sets' });
+  await expect(picker.getByRole('button', { name: 'As in Settings (Off)' })).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByRole('button', { name: '1:30' }).click();
+  await tick(page);
+  await expect(chip(page)).toHaveText(/^(1:30|1:2\d)$/);
+});

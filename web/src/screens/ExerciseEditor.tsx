@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { guessMuscle, normalizeName, saveExercise } from '../lib/exercises';
+import { setExerciseRest } from '../lib/rest';
 import { update } from '../lib/store';
 import { EQUIPMENT, equipmentTitle, MUSCLE_GROUPS, muscleTitle } from '../lib/types';
 import type { AppState, Equipment, Exercise, MuscleGroup } from '../lib/types';
 import { Section } from '../ui/layout';
 import { Sheet } from '../ui/overlays';
+import { restChoices, restTitle } from './RestPicker';
 
 interface Props {
   state: AppState;
@@ -22,6 +24,8 @@ export function ExerciseEditor({ state, exercise, suggestedName = '', onSaved, o
   const [equipment, setEquipment] = useState<Equipment>(exercise?.equipment ?? 'other');
   const [notes, setNotes] = useState(exercise?.notes ?? '');
   const [videoURL, setVideoURL] = useState(exercise?.videoURL ?? '');
+  // null: as long as Settings say.
+  const [rest, setRest] = useState<number | null>(exercise?.restSeconds ?? null);
 
   const trimmed = name.trim();
   // Two exercises with the same name would be indistinguishable in search.
@@ -32,7 +36,11 @@ export function ExerciseEditor({ state, exercise, suggestedName = '', onSaved, o
   const save = () => {
     if (!canSave) return;
     // Saved first, told second: written as one expression, a missing `onSaved` would skip the saving with it.
-    const saved = update((draft) => saveExercise(draft, { name, muscle, equipment, notes, videoURL }, exercise?.id));
+    const saved = update((draft) => {
+      const id = saveExercise(draft, { name, muscle, equipment, notes, videoURL }, exercise?.id);
+      setExerciseRest(draft, id, rest);
+      return id;
+    });
     onSaved?.(saved);
     onClose();
   };
@@ -72,6 +80,13 @@ export function ExerciseEditor({ state, exercise, suggestedName = '', onSaved, o
           Equipment
           <select className="field" value={equipment} onChange={(event) => setEquipment(event.target.value as Equipment)}>
             {EQUIPMENT.map((value) => <option key={value} value={value}>{equipmentTitle(value)}</option>)}
+          </select>
+        </label>
+        <label className="row">
+          Rest between sets
+          <select className="field" value={rest === null ? '' : String(rest)} onChange={(event) => setRest(event.target.value === '' ? null : Number(event.target.value))}>
+            <option value="">As in Settings ({restTitle(state.settings.restSeconds)})</option>
+            {restChoices(exercise?.restSeconds).map((seconds) => <option key={seconds} value={String(seconds)}>{restTitle(seconds)}</option>)}
           </select>
         </label>
       </Section>

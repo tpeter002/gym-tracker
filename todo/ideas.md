@@ -131,8 +131,6 @@ processor and graphics chip.
 - **Rest timer, further:** a length per exercise, and a way to be told when the phone is locked
   (a web page can't; the iPhone app could).
 - **Supersets.**
-- **A best-set celebration** of its own: a new record that doesn't happen to cross a rank step
-  passes unnoticed.
 - **Friends' ranks side by side.** Agreed as worth doing; it needs accounts, so it follows the
   hosting work in [README.md](README.md).
 - **Apple Health:** the iPhone app could write finished workouts to it (Health has no place for

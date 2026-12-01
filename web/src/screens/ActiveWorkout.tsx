@@ -1,5 +1,7 @@
 import { Check, ChevronDown, CirclePlus, Ellipsis, Plus, SquarePlay } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { newBests } from '../lib/bests';
+import type { NewBest } from '../lib/bests';
 import { queueExports, sendWaiting } from '../lib/exports';
 import { rankUps } from '../lib/ranks';
 import type { LiftRank, RankUp } from '../lib/ranks';
@@ -19,6 +21,7 @@ import {
   moveEntry, nextWeight, previousSets, removeEntry, restoreWorkout, rowLabels, setWorkoutTimes, takesDumbbells, updateSet,
 } from '../lib/workouts';
 import { webLink } from '../lib/videos';
+import { BestToast } from '../ui/BestToast';
 import { DecimalField, IntegerField } from '../ui/controls';
 import { Page, Section } from '../ui/layout';
 import { ConfirmDialog, Menu } from '../ui/overlays';
@@ -65,6 +68,32 @@ function useLiveRanks(state: AppState): { ranks: Map<string, LiftRank>; rankUp: 
   return { ranks: useMemo(() => new Map(ranks.map((rank) => [rank.exercise.id, rank])), [ranks]), rankUp, dismiss };
 }
 
+/** The set to celebrate when one beats the exercise's best while the page is open. */
+function useLiveBests(state: AppState, workout: Workout): { best: NewBest | null; dismiss: () => void } {
+  const bests = useMemo(() => newBests(state.workouts, workout), [state.workouts, workout]);
+  // By set and kind: whatever stands when the page opens is not news, and each is news once.
+  const seen = useRef<Set<string> | null>(null);
+  const [best, setBest] = useState<NewBest | null>(null);
+
+  useEffect(() => {
+    const key = (item: NewBest) => `${item.set.id}:${item.kind}`;
+    if (seen.current === null) {
+      seen.current = new Set(bests.map(key));
+      return;
+    }
+    // Settled like a rank: typing "100" into a ticked set passes through 1 and 10.
+    const timer = setTimeout(() => {
+      const fresh = bests.filter((item) => !seen.current!.has(key(item)));
+      for (const item of fresh) seen.current!.add(key(item));
+      if (fresh.length > 0) setBest(fresh.at(-1)!);
+    }, RANK_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [bests]);
+
+  const dismiss = useCallback(() => setBest(null), []);
+  return { best, dismiss };
+}
+
 /**
  * A workout being logged: exercises, their sets, and the finish / discard flow.
  * Leaving the page only minimises it; the workout keeps running.
@@ -80,6 +109,11 @@ export function ActiveWorkout({ state, workout, editing = false }: { state: AppS
   // Saved-video exercises that suit what is being trained today, so they aren't forgotten again.
   const toTry = useMemo(() => (editing ? [] : toTryFor(state, workout)), [state.exercises, workout.entries, editing]);
   const { ranks, rankUp, dismiss } = useLiveRanks(state);
+  const { best, dismiss: dismissBest } = useLiveBests(state, workout);
+  // A set that climbs a rank is a best set too; the rank is the bigger news, and it is told once.
+  useEffect(() => {
+    if (rankUp && best) dismissBest();
+  }, [rankUp, best, dismissBest]);
   const edit = (change: (draft: Workout) => void) =>
     update((draft) => {
       const current = draft.workouts.find((candidate) => candidate.id === workout.id);
@@ -252,6 +286,7 @@ export function ActiveWorkout({ state, workout, editing = false }: { state: AppS
 
       {/* Putting an old number right is not an achievement to celebrate. */}
       {rankUp && !editing && <RankUpToast up={rankUp} onDone={dismiss} />}
+      {best && !rankUp && !editing && <BestToast best={best} unit={state.settings.unit} onDone={dismissBest} />}
 
       {showPicker && (
         <ExercisePicker

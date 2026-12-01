@@ -23,6 +23,7 @@ What it does that the iPhone app doesn't yet:
 - **One dumbbell or both**: each logged dumbbell exercise says how its weights were typed in — see
   [Dumbbell weights](#dumbbell-weights).
 - **A plate calculator** for barbell exercises — see [Plate calculator](#plate-calculator).
+- **Personal bests** celebrated as they happen — see [Personal bests](#personal-bests).
 - **Sharing from other apps** without a share extension — see
   [Sharing from Instagram, TikTok or YouTube](#sharing-from-instagram-tiktok-or-youtube).
 - **Choosing the model** that names a video's exercises, per browser — see [Saving videos](#saving-videos).
@@ -171,6 +172,20 @@ and **Cancel** puts everything back as it was. As when finishing, only ticked se
 
 The "Previous" column shows the session before the one being edited. Records, ranks and "Up next"
 follow the change by themselves; a copy already sent to Strava or Garmin Connect does not.
+
+## Personal bests
+
+A set that beats everything you have done before in that exercise is told on the spot, in the same
+place as a rank-up: **Best set yet** for the highest estimated one-rep max so far, **Heaviest yet**
+for the most weight when a heavy set doesn't beat that estimate, **Most reps yet** for a set without
+weight. On a finished workout's page those sets carry a small trophy.
+
+- It is measured against the workouts before that one and the sets above it, working sets only, and
+  dumbbells count one at a time however they were typed in.
+- The first time an exercise is done there is nothing to beat, so nothing is celebrated.
+- A set that also climbs a rank is told as the rank-up alone.
+- A finished workout shows only the bests that still stood when it ended: of two sets that each beat
+  the last, the later one.
 
 ## Plate calculator
 

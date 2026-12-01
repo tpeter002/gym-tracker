@@ -1,6 +1,7 @@
-import { Ellipsis, History as HistoryIcon, RotateCw, TrendingUp } from 'lucide-react';
+import { Ellipsis, History as HistoryIcon, RotateCw, TrendingUp, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { requestStart } from '../lib/actions';
+import { BEST_TITLES, newBests } from '../lib/bests';
 import { connections, loadConnections, sending, sendWorkout } from '../lib/exports';
 import { rankTitle } from '../lib/ranks';
 import { goBack, navigate } from '../lib/router';
@@ -105,6 +106,11 @@ export function WorkoutDetail({ state, workout }: { state: AppState; workout: Wo
   const seconds = durationSeconds(workout);
   const volume = volumeKg(workout);
   const known = useMemo(() => new Map(state.exercises.map((exercise) => [exercise.id, exercise])), [state.exercises]);
+  // The sets that beat everything before this workout, and were not beaten again in it.
+  const bests = useMemo(
+    () => new Map(newBests(state.workouts, workout).filter((best) => best.stands).map((best) => [best.set.id, best.kind])),
+    [state.workouts, workout],
+  );
   // Each lift's rank as it stood once this workout was done, and just before it — the difference is what the workout earned.
   const ranksAfter = useLiftRanks(state, { until: workout.startedAt });
   const ranksUntil = useLiftRanks(state, { until: workout.startedAt - 1 });
@@ -172,6 +178,12 @@ export function WorkoutDetail({ state, workout }: { state: AppState; workout: Wo
               <div key={set.id} className="row numeric">
                 <span className={set.isWarmup ? 'set-number warm small' : 'set-number secondary small'}>{labels[index]}</span>
                 <span>{setText(set, unit)}</span>
+                {bests.has(set.id) && (
+                  <span className="rank-rise">
+                    <Trophy size={14} aria-hidden />
+                    {BEST_TITLES[bests.get(set.id)!]}
+                  </span>
+                )}
                 {set.rpe !== null && <span className="row-value small">{effortLabel(effort, set.rpe)}</span>}
               </div>
             ))}

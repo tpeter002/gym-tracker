@@ -120,6 +120,45 @@ test('starting a second workout asks first', async ({ page }) => {
   await expect(page.getByRole('region')).toHaveCount(3);
 });
 
+test('an exercise is edited from its own page, and its history follows the new name', async ({ page }) => {
+  await seed(page);
+  await page.goto('/#/exercises');
+  await page.getByRole('searchbox').fill('leg extension');
+  await page.getByRole('main').getByRole('link', { name: /^Leg Extension \(Machine\)/ }).click();
+  await page.getByRole('button', { name: 'Exercise options' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+
+  const editor = page.getByRole('dialog', { name: 'Edit Exercise' });
+  await expect(editor.getByLabel('Name')).toHaveValue('Leg Extension (Machine)');
+  await editor.getByLabel('Name').fill('Leg Extension, one leg');
+  await editor.getByLabel('Muscle group').selectOption('glutes');
+  await editor.getByRole('textbox', { name: 'Notes' }).fill('Pause at the top.');
+  await editor.getByRole('textbox', { name: 'Video link' }).fill('https://www.youtube.com/watch?v=abcdefghijk');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+
+  await expect(page.getByRole('heading', { name: 'Leg Extension, one leg', level: 1 })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Muscle groupGlutes & Hips');
+  await expect(page.getByText('Pause at the top.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Watch Video' })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=abcdefghijk');
+
+  // It is still there after the app is opened again, and past workouts are listed under the new name.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Leg Extension, one leg', level: 1 })).toBeVisible();
+  await page.goto('/#/history');
+  await page.getByRole('main').getByRole('link', { name: /Legs/ }).first().click();
+  await expect(page.getByRole('region', { name: 'Leg Extension, one leg' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Leg Extension (Machine)' })).toHaveCount(0);
+
+  // Cancel changes nothing.
+  await page.getByRole('link', { name: 'Leg Extension, one leg' }).click();
+  await page.getByRole('button', { name: 'Exercise options' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await editor.getByLabel('Name').fill('Something else');
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('heading', { name: 'Leg Extension, one leg', level: 1 })).toBeVisible();
+});
+
 test('create and find a custom exercise', async ({ page }) => {
   await page.goto('/#/exercises');
   await page.getByRole('searchbox').fill('Zercher squat');

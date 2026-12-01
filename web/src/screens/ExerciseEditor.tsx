@@ -31,7 +31,9 @@ export function ExerciseEditor({ state, exercise, suggestedName = '', onSaved, o
 
   const save = () => {
     if (!canSave) return;
-    onSaved?.(update((draft) => saveExercise(draft, { name, muscle, equipment, notes, videoURL }, exercise?.id)));
+    // Saved first, told second: written as one expression, a missing `onSaved` would skip the saving with it.
+    const saved = update((draft) => saveExercise(draft, { name, muscle, equipment, notes, videoURL }, exercise?.id));
+    onSaved?.(saved);
     onClose();
   };
 

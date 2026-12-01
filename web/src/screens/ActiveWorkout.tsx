@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newBests } from '../lib/bests';
 import type { NewBest } from '../lib/bests';
 import { queueExports, sendWaiting } from '../lib/exports';
+import { stalled } from '../lib/progress';
 import { rankUps } from '../lib/ranks';
 import type { LiftRank, RankUp } from '../lib/ranks';
 import { skipRest, startRest } from '../lib/rest';
@@ -69,7 +70,7 @@ function useLiveRanks(state: AppState): { ranks: Map<string, LiftRank>; rankUp: 
 }
 
 /** The set to celebrate when one beats the exercise's best while the page is open. */
-function useLiveBests(state: AppState, workout: Workout): { best: NewBest | null; dismiss: () => void } {
+function useLiveBests(state: AppState, workout: Workout): { bests: NewBest[]; best: NewBest | null; dismiss: () => void } {
   const bests = useMemo(() => newBests(state.workouts, workout), [state.workouts, workout]);
   // By set and kind: whatever stands when the page opens is not news, and each is news once.
   const seen = useRef<Set<string> | null>(null);
@@ -91,7 +92,7 @@ function useLiveBests(state: AppState, workout: Workout): { best: NewBest | null
   }, [bests]);
 
   const dismiss = useCallback(() => setBest(null), []);
-  return { best, dismiss };
+  return { bests, best, dismiss };
 }
 
 /**
@@ -109,7 +110,18 @@ export function ActiveWorkout({ state, workout, editing = false }: { state: AppS
   // Saved-video exercises that suit what is being trained today, so they aren't forgotten again.
   const toTry = useMemo(() => (editing ? [] : toTryFor(state, workout)), [state.exercises, workout.entries, editing]);
   const { ranks, rankUp, dismiss } = useLiveRanks(state);
-  const { best, dismiss: dismissBest } = useLiveBests(state, workout);
+  const { bests, best, dismiss: dismissBest } = useLiveBests(state, workout);
+  // Exercises that have gone session after session without a better set — until this workout brings one.
+  const stalls = useMemo(() => {
+    const stepped = new Set(bests.map((item) => item.exerciseId));
+    const found = new Map<string, number>();
+    for (const entry of editing ? [] : workout.entries) {
+      if (!entry.exerciseId || stepped.has(entry.exerciseId) || found.has(entry.exerciseId)) continue;
+      const stall = stalled(state.workouts, entry.exerciseId);
+      if (stall) found.set(entry.exerciseId, stall.sessions);
+    }
+    return found;
+  }, [state.workouts, workout.entries, bests, editing]);
   // A set that climbs a rank is a best set too; the rank is the bigger news, and it is told once.
   useEffect(() => {
     if (rankUp && best) dismissBest();
@@ -265,6 +277,7 @@ export function ActiveWorkout({ state, workout, editing = false }: { state: AppS
             ? previousSets(state.workouts, entry.exerciseId, entry.bothDumbbells === true, editing ? workout.startedAt : undefined)
             : []}
           rank={entry.exerciseId ? ranks.get(entry.exerciseId) : undefined}
+          stalledFor={entry.exerciseId ? stalls.get(entry.exerciseId) : undefined}
           isFirst={index === 0}
           isLast={index === workout.entries.length - 1}
           unit={state.settings.unit}
@@ -343,6 +356,8 @@ interface EntryProps {
   previous: SetEntry[];
   /** Where the lift stands, counting this workout's ticked sets. */
   rank: LiftRank | undefined;
+  /** How many sessions in a row have brought no better set; undefined while it is moving. */
+  stalledFor: number | undefined;
   isFirst: boolean;
   isLast: boolean;
   unit: WeightUnit;
@@ -352,7 +367,7 @@ interface EntryProps {
 }
 
 /** One exercise block inside the active workout. */
-function EntrySection({ workoutId, entry, exercise, previous, rank, isFirst, isLast, unit, effort, rests }: EntryProps) {
+function EntrySection({ workoutId, entry, exercise, previous, rank, stalledFor, isFirst, isLast, unit, effort, rests }: EntryProps) {
   const [showPlates, setShowPlates] = useState(false);
   const labels = rowLabels(entry.sets);
   const video = webLink(exercise?.videoURL ?? null);
@@ -363,6 +378,7 @@ function EntrySection({ workoutId, entry, exercise, previous, rank, isFirst, isL
           <div className="grow">
             <h2>{entry.exerciseName}</h2>
             {takesDumbbells(exercise) && <DumbbellToggle workoutId={workoutId} entry={entry} />}
+            {stalledFor !== undefined && <p className="caption warm">No better set in the last {stalledFor} sessions</p>}
             {exercise?.notes && <p className="caption secondary prewrap">{exercise.notes}</p>}
           </div>
           {rank && <RankBadge rank={rank} size={30} />}

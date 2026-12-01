@@ -1,6 +1,7 @@
-import { CirclePlus, Ellipsis, Plus, SquarePlay } from 'lucide-react';
+import { CirclePlus, Ellipsis, MoveRight, Plus, SquarePlay } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { deleteExercise, searchExercises } from '../lib/exercises';
+import { stalled } from '../lib/progress';
 import { describeLift, rankSetup, rankTitle, standardFor } from '../lib/ranks';
 import { goBack } from '../lib/router';
 import { update } from '../lib/store';
@@ -106,6 +107,7 @@ export function ExerciseDetail({ state, exercise }: { state: AppState; exercise:
     })
     .reverse();
   const video = webLink(exercise.videoURL);
+  const stall = useMemo(() => stalled(state.workouts, exercise.id), [state.workouts, exercise.id]);
   const rank = useLiftRanks(state).find((candidate) => candidate.exercise.id === exercise.id);
   const rankWords = rank && describeLift(rank, unit);
   const canBeRanked = standardFor(exercise) !== null;
@@ -179,6 +181,15 @@ export function ExerciseDetail({ state, exercise }: { state: AppState; exercise:
           {oneRepMax !== null && <ValueRow label="Estimated 1RM" value={weightText(unit, oneRepMax)} />}
           {mostReps !== null && <ValueRow label="Most reps" value={mostReps} />}
           <ValueRow label="Sessions" value={sessions.length} />
+          {stall && (
+            <div className="row">
+              <MoveRight className="warm" size={22} aria-hidden />
+              <span className="grow">
+                No better set in the last {stall.sessions} sessions
+                <span className="sub">The last step up was on {fmtDate(stall.since)}.</span>
+              </span>
+            </div>
+          )}
         </Section>
       )}
       {workingSets.length > 0 && hasDumbbells && sessions.some((session) => (session.entry.bothDumbbells === true) !== showBoth) && (

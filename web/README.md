@@ -24,6 +24,7 @@ What it does that the iPhone app doesn't yet:
   [Dumbbell weights](#dumbbell-weights).
 - **A plate calculator** for barbell exercises — see [Plate calculator](#plate-calculator).
 - **Personal bests** celebrated as they happen — see [Personal bests](#personal-bests).
+- **A note when an exercise has stopped going up** — see [Standing still](#standing-still).
 - **Sharing from other apps** without a share extension — see
   [Sharing from Instagram, TikTok or YouTube](#sharing-from-instagram-tiktok-or-youtube).
 - **Choosing the model** that names a video's exercises, per browser — see [Saving videos](#saving-videos).
@@ -191,6 +192,21 @@ weight. On a finished workout's page those sets carry a small trophy.
 - A set that also climbs a rank is told as the rank-up alone.
 - A finished workout shows only the bests that still stood when it ended: of two sets that each beat
   the last, the later one.
+
+## Standing still
+
+When an exercise has gone six sessions in a row without a step up, the app says so: "No better set
+in the last 6 sessions" under the exercise's name in a running workout, and among its records on its
+own page, with the date of the last step up.
+
+- A step up is a session with a working set better than everything before that session: a higher
+  estimated one-rep max, more weight, more reps without weight — or more reps than ever at a weight
+  used before, which is how progress past twelve reps shows.
+- Irregular training doesn't trigger it: the six sessions have to stretch over at least four weeks
+  and all lie within the last twelve.
+- In a running workout the note goes away the moment a better set is ticked.
+- It only says what the log shows. What to change is not suggested: that would have to rest on
+  sources, like the rest of what [the ideas](../todo/ideas.md) say about advice.
 
 ## Plate calculator
 

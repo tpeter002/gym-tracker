@@ -23,18 +23,14 @@ this mostly a research task before it is a programming one.
   exercise's page saying what it is good for, and why.
 - Start with the twenty or so lifts people actually log, not the whole library.
 
-## A signal when progress has stopped
+## A signal when progress has stopped — built, without the advice
 
-When an exercise has stopped going up — no progressive overload any more — say so, and suggest a
-change, or at least mark it.
+An exercise that has gone six sessions without a better set says so, on its page and in a running
+workout (`web/src/lib/progress.ts`; the rule is in the web README under "Standing still").
 
-- Needs a definition of "stopped": for instance no new best estimated one-rep max, and no more reps
-  at the same weight, over the last six sessions spanning at least four weeks. Irregular training
-  must not trigger it.
-- The data is there already (`sessionsFor`, `oneRepMax`); it is a calculation and a place to show it:
-  the exercise's page, and the exercise in a running workout.
-- What to suggest ties into the idea above: another rep range, a lighter week, or a variant that
-  serves the same goal.
+What it does not do yet is suggest a change — another rep range, a lighter week, a variant that
+serves the same goal. That ties into the idea above and carries its condition: what it says has to
+rest on research, with the source shown.
 
 ## Food: a connection to Yazio
 

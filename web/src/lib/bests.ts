@@ -26,24 +26,24 @@ export interface NewBest {
 }
 
 /** What an exercise stood at; 0 where there was nothing to stand on. Weights count one dumbbell, however typed. */
-interface Standing {
+export interface Standing {
   oneRepMax: number;
   weight: number;
   reps: number;
 }
 
 /** Rounding in a unit conversion must not make a record of the same weight lifted again. */
-const beats = (value: number, standing: number) => standing > 0 && value > standing + 1e-6;
+export const beats = (value: number, standing: number) => standing > 0 && value > standing + 1e-6;
 
 /** What one working set adds to a standing: nothing is a record against a standing of 0, but it is counted. */
-function measure(weight: number | null, set: SetEntry): Standing {
+export function measure(weight: number | null, set: SetEntry): Standing {
   const each = weight !== null && weight > 0 ? weight : 0;
   const reps = set.reps !== null && set.reps > 0 ? set.reps : 0;
   if (each === 0) return { oneRepMax: 0, weight: 0, reps };
   return { oneRepMax: estimatedOneRepMax({ ...set, weight: each }) ?? 0, weight: each, reps: 0 };
 }
 
-const raise = (standing: Standing, by: Standing): void => {
+export const raise = (standing: Standing, by: Standing): void => {
   standing.oneRepMax = Math.max(standing.oneRepMax, by.oneRepMax);
   standing.weight = Math.max(standing.weight, by.weight);
   standing.reps = Math.max(standing.reps, by.reps);

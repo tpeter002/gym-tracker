@@ -15,6 +15,7 @@ with "provider", "model" and "api_key" — see PROVIDERS below.
 
     uv run server/analyzer.py                 # start the service on port 8787
     uv run server/analyzer.py --check <url>   # download + frames only, no AI call
+    uv run server/analyzer.py --garmin-shapes # what Garmin's answers look like for your account (see readings.py)
     uv run server/test_analyzer.py            # the tests; they call no outside service
 """
 
@@ -48,6 +49,7 @@ from pydantic import BaseModel, Field
 
 import connectors
 import inbox
+import readings
 
 DEFAULT_PORT = 8787
 MODEL_TIMEOUT = 200  # seconds for the model's answer; the apps give a whole analysis 240
@@ -763,6 +765,8 @@ async def only_under_its_own_name(request: Request, call_next):
 app.include_router(connectors.router)
 # Links shared from other apps on a phone wait in inbox.py until the web app collects them.
 app.include_router(inbox.router)
+# What a Garmin watch measured — sleep, HRV, resting heart rate — is fetched by readings.py.
+app.include_router(readings.router)
 
 
 @app.get("/health")
@@ -784,7 +788,9 @@ def health() -> dict:
         default = default_provider().id
     except ModelError:
         default = None
-    return {"ok": True, "default_provider": default, "providers": providers}
+    return {"ok": True, "default_provider": default, "providers": providers,
+            # Whether Garmin readings can be fetched without the app sending a key of its own.
+            "garmin_key": bool(readings.own_key(None))}
 
 
 _openrouter_models: tuple[float, list[dict]] | None = None  # (when fetched, what was fetched)
@@ -958,6 +964,9 @@ def serve_web_app() -> bool:
 
 if __name__ == "__main__":
     load_env_file()
+    if sys.argv[1:] == ["--garmin-shapes"]:
+        readings.print_shapes()
+        sys.exit(0)
     for tool in ("ffmpeg", "ffprobe"):
         if shutil.which(tool) is None:
             sys.exit(f"{tool} not found — install it with: brew install ffmpeg")

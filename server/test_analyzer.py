@@ -862,6 +862,23 @@ def test_health_still_says_ok_and_now_lists_the_services(monkeypatch, service):
     assert body["ok"] is True and body["default_provider"] is None
 
 
+def test_health_says_whether_there_is_a_garmin_key_without_showing_it(monkeypatch, service):
+    monkeypatch.delenv("GARMIN_PERSONAL_API_KEY", raising=False)
+    assert service.get("/health").json()["garmin_key"] is False
+    monkeypatch.setenv("GARMIN_PERSONAL_API_KEY", "garmin-key-made-up")
+    body = service.get("/health").json()
+    assert body["garmin_key"] is True
+    assert "garmin-key-made-up" not in json.dumps(body)
+
+
+def test_readings_are_served_by_the_analyzer(monkeypatch, service):
+    # The route is mounted; without a key it says where to make one rather than asking Garmin.
+    monkeypatch.delenv("GARMIN_PERSONAL_API_KEY", raising=False)
+    answer = service.post("/garmin/readings", json={"start": "2026-12-01", "end": "2026-12-02"})
+    assert answer.status_code == 409
+    assert "personalApiToken" in answer.json()["detail"]
+
+
 def test_models_for_the_services_with_a_fixed_list(service):
     body = service.get("/models", params={"provider": "zai"}).json()
     assert (body["provider"], body["default_model"]) == ("zai", "glm-4.6v-flash")

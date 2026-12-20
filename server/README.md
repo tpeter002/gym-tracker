@@ -1,17 +1,19 @@
 # Gym Tracker — analyzer
 
 The one service behind both apps. It names the exercises in a saved workout video, serves the built
-[web version](../web/README.md), holds links shared to the web version from other apps, and sends
-finished workouts to Strava and Garmin Connect. It runs on your own computer; the phone reaches it
-over Wi-Fi.
+[web version](../web/README.md), holds links shared to the web version from other apps, sends
+finished workouts to Strava and Garmin Connect, and reads what a Garmin watch measured. It runs on
+your own computer; the phone reaches it over Wi-Fi.
 
 **It has no login.** Anyone who can reach it can use the model keys it holds, read what is waiting in
-an inbox, and post to the Strava and Garmin accounts connected to it — so run it only on a network you
+an inbox, post to the Strava and Garmin accounts connected to it, and — if a Garmin key is in its
+`.env` — read that watch's sleep and heart-rate measurements. So run it only on a network you
 trust. What it does guard against is listed under [What it refuses](#what-it-refuses).
 
 - `analyzer.py` — the service itself: download, frames, the vision model.
 - `inbox.py` — links shared from other apps, waiting for the web version to collect them.
 - `connectors.py` — Strava and Garmin Connect.
+- `readings.py` — what a Garmin watch measured: sleep, HRV, resting heart rate.
 - `jsonstore.py` — the small JSON files the two above keep, written safely.
 - `stub_analyzer.py` — a stand-in with a canned answer, for testing the apps without a model.
 - `.env.example` — the settings, to copy to `.env`.
@@ -185,17 +187,51 @@ and is not stored. The workout is uploaded as a FIT file — a strength activity
 (exercise, reps, weight). The app doesn't record when each set was done, so the sets are spread evenly
 over the workout's duration.
 
+## Reading a Garmin watch's measurements
+
+The web version's **Recovery** page (see [its README](../web/README.md#recovery)) shows sleep,
+overnight HRV, resting heart rate, stress and Body Battery. The app asks the analyzer for a span of
+days (`POST /garmin/readings`), and the analyzer asks Garmin — a web page cannot: Garmin does not
+answer pages on other sites.
+
+This is a different door from the one workouts are sent through. It uses Garmin's own
+[Personal API](https://developer.garmin.com/gc-developer-program/overview): a key that you make
+yourself at <https://connect.garmin.com/app/settings/personalApiToken> (Create Key, choose how long it
+lasts — up to a year), with no password involved, and that can only read.
+
+- Enter the key in the app under **Settings → Garmin readings**: it stays in that browser and comes
+  along with each request, so the analyzer can read nothing for anyone who doesn't have the key.
+  Or put it into `server/.env` as `GARMIN_PERSONAL_API_KEY` — then every browser that reaches this
+  analyzer can fetch the readings, which is convenient at home and the wrong choice anywhere else.
+- The analyzer exchanges the key for a token that lasts a day and keeps that in memory only. The key
+  is written nowhere, and neither is anything that was read: the readings go to the app and are kept
+  there.
+- A long span is asked for four weeks at a time. When one kind of reading can't be had, the others
+  are still returned, with a note of what is missing.
+
+Garmin publishes the addresses but not what the answers look like, so each value is looked for under
+the names Garmin Connect is known to use. To see what your account really returns:
+
+```sh
+uv run server/analyzer.py --garmin-shapes
+```
+
+It needs the key in `server/.env` and prints the structure of each answer for the last week — field
+names and types, never a value — and which values were understood.
+
 ## Tests
 
 ```sh
 uv run server/test_analyzer.py      # the video part and the service around it
 uv run server/test_connectors.py    # Strava and Garmin Connect
 uv run server/test_inbox.py         # links shared from other apps
+uv run server/test_readings.py      # a Garmin watch's measurements
 ```
 
 They call no outside service: downloads and frames are replaced, Claude's client and the chat APIs of
 Z.ai, OpenRouter and Gemini are stand-ins that record what they are sent, Strava is an in-process
-stand-in, Garmin's library is a fake, and the FIT files are read back with Garmin's own FIT SDK.
+stand-in, Garmin's library is a fake, Garmin's Personal API is a stand-in with made-up days, and the
+FIT files are read back with Garmin's own FIT SDK.
 
 What has been run against the real thing, and what has not:
 
@@ -204,4 +240,6 @@ What has been run against the real thing, and what has not:
   models named the reel wrongly, so they are offered but never used as a fallback); Z.ai, OpenRouter,
   Strava and Garmin as far as a made-up key or login gets, which each refuses as it should.
 - **Not yet:** an analysis by Z.ai's free model or by Claude with a real key; anything posted to a
-  real Strava or Garmin account, so how the sets appear in Garmin Connect is still to be seen.
+  real Strava or Garmin account, so how the sets appear in Garmin Connect is still to be seen; and
+  the readings with a real Garmin key — whether each value is where `readings.py` looks for it is
+  what `--garmin-shapes` is there to show.

@@ -1,12 +1,13 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Plus, Scale, Trash2 } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, HeartPulse, Plus, Scale, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { uid } from '../lib/ids';
+import { headline, statements } from '../lib/recovery';
 import { update } from '../lib/store';
 import type { AppState, BodyWeight, WeightUnit } from '../lib/types';
 import { fmtDate, fmtNumber, fromDateInputValue, fromKg, toDateInputValue, toKg, weightText } from '../lib/units';
 import { LineChart } from '../ui/Chart';
 import { DecimalField, Segmented } from '../ui/controls';
-import { EmptyState, Page, Section } from '../ui/layout';
+import { EmptyState, LinkRow, Page, Section } from '../ui/layout';
 import { ConfirmDialog, Sheet } from '../ui/overlays';
 
 const RANGES = [
@@ -43,6 +44,8 @@ export function Body({ state }: { state: AppState }) {
     ? Math.round((fromKg(unit, latest.kg) - fromKg(unit, oldest.kg)) * 10) / 10
     : null;
   const DeltaIcon = delta === null || delta === 0 ? ArrowRight : delta > 0 ? ArrowUpRight : ArrowDownRight;
+  // What the watch's readings come to, in a line; without any, what the page behind the link is for.
+  const recovery = useMemo(() => headline(statements(state.readings)), [state.readings]);
 
   return (
     <Page
@@ -54,6 +57,16 @@ export function Body({ state }: { state: AppState }) {
         </button>
       }
     >
+      <Section label="Recovery">
+        <LinkRow to="/body/recovery">
+          <HeartPulse className="row-icon" size={22} aria-hidden />
+          <span className="grow">
+            Recovery
+            <span className="sub">{recovery ?? 'Sleep, HRV and resting heart rate from a Garmin watch'}</span>
+          </span>
+        </LinkRow>
+      </Section>
+
       {!latest && (
         <EmptyState icon={<Scale size={48} aria-hidden />} title="No Weigh-ins Yet">
           <p>Log your body weight to see how it trends.</p>

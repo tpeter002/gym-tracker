@@ -32,6 +32,11 @@ export function DataNote() {
           not taken from the account either.
         </li>
         <li>
+          What a Garmin watch measured — sleep, heart-rate variability, resting heart rate — is never stored in
+          the account either, and neither is the Garmin key. Both are kept in this browser only; the key goes
+          to the analyzer on this device's address, which asks Garmin.
+        </li>
+        <li>
           Settings → Download Backup gives you a copy of everything at any time. Settings → Delete Account
           removes your records and your login from the database, for good; your address stays on the guest
           list until the person who runs this copy takes it off.

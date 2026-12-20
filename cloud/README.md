@@ -31,6 +31,9 @@ from having done them; [the first deployment](#the-first-deployment) lists what 
 - **Three settings never go to the account, and are never taken from it:** the API keys for the video
   models, the share inbox's code, and the analyzer's address. A key is sent to the analyzer at that
   address, so the address is only ever one that was typed on the device itself.
+- **Nor does anything from a Garmin watch.** The Garmin key is kept like the other keys, and the
+  readings fetched with it — sleep, HRV, resting heart rate — stay in the account's database on the
+  device. No document is made of them, so the console of the Firestore database never shows them.
 - **Signing out under Settings removes the account's data from the device;** signing in again fetches
   it. It asks first when something would be lost: a workout in progress, or changes it could not send.
   A login that ends without being asked to — it ran out, the password was changed elsewhere — leaves

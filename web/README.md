@@ -26,6 +26,7 @@ What it does that the iPhone app doesn't yet:
 - **Personal bests** celebrated as they happen — see [Personal bests](#personal-bests).
 - **A note when an exercise has stopped going up** — see [Standing still](#standing-still).
 - **A calendar** on the History tab — see [Calendar](#calendar).
+- **Recovery**: what a Garmin watch measured, and what it means for lifting — see [Recovery](#recovery).
 - **Sharing from other apps** without a share extension — see
   [Sharing from Instagram, TikTok or YouTube](#sharing-from-instagram-tiktok-or-youtube).
 - **Choosing the model** that names a video's exercises, per browser — see [Saving videos](#saving-videos).
@@ -60,7 +61,9 @@ In the browser's own storage (IndexedDB) — per browser, per device, per addres
 only to your analyzer, and to YouTube for a video's still image. The analyzer in turn passes a video's
 frames to the model service you chose and, only if you switch that on, finished workouts to Strava and
 Garmin Connect. An API key entered under Settings → Video model is kept in the browser too; it is
-left out of backups and goes only to your analyzer, which uses it for that one request.
+left out of backups and goes only to your analyzer, which uses it for that one request. The same
+holds for a Garmin key (Settings → Garmin readings), and what is fetched with it — sleep, HRV, resting
+heart rate — stays in this browser: it is in no backup and goes to no account.
 
 - **Settings → Download Backup** saves everything as one JSON file; **Restore Backup** loads it, replacing
   what is there. That is also how you move between browsers, devices or addresses.
@@ -222,6 +225,38 @@ own page, with the date of the last step up.
 - It only says what the log shows. What to change is not suggested: that would have to rest on
   sources, like the rest of what [the ideas](../todo/ideas.md) say about advice.
 
+## Recovery
+
+**Body → Recovery** shows what a Garmin watch measured — sleep, overnight HRV, resting heart rate,
+stress, Body Battery — and says what it means for lifting. Setting it up is one key, under
+**Settings → Garmin readings** (how to make it is in
+[the analyzer's README](../server/README.md#reading-a-garmin-watchs-measurements)). The app then
+fetches by itself whenever it is opened within reach of the analyzer, at most every three hours: the
+last four months the first time, the days around the newest one after that.
+
+Everything it says rests on published research, with the source linked beside it, and says so where
+the research is thin (`src/lib/recovery.ts` has the rules and the sources in one place):
+
+- **Sleep.** A night under six hours is a short one. One costs at most a few percent of strength;
+  two in a row, or three in a week, are said to add up, on compound lifts above all.
+- **HRV** is never read from one night, which moves too much by chance. The average of the last
+  seven nights (at least three of them measured) is set against your own usual range: the four weeks
+  before that week, give or take half a standard deviation, with at least fourteen nights measured.
+  Being below it is marked as thin evidence: the studies are small and about endurance and
+  team-sport athletes, not lifters.
+- **Resting heart rate** counts as raised when it has been two standard deviations above the same
+  four weeks' mean for two days running — a deviation never taken as less than a beat and a half.
+- **In your own log:** how your lifts went after your shorter nights and after your lower-HRV nights
+  (each session's top sets against the same lifts' last three sessions), and what the night after a
+  training day looked like next to the night after a rest day. Each comparison needs five days on
+  each side and says whether the gap is more than chance alone produces. They are associations, and
+  are worded that way.
+
+What it deliberately does not say, because the research does not support it: that a normal HRV
+means the muscles are ready, that planning lifting by HRV builds more strength, or anything built on
+stress and Body Battery — they are Garmin's summaries of the same heart signal as HRV, shown but not
+interpreted. None of it is medical advice.
+
 ## Plate calculator
 
 A barbell exercise in a running workout has **Plate Calculator** in its menu (•••). It opens on the
@@ -310,7 +345,8 @@ disk: a change that stops it restoring is a change that breaks their files. The 
 ## Code
 
 - `src/lib` — data and logic, no interface, one module per subject; `types.ts` describes what is
-  stored, `store.ts` holds the state and `db.ts` writes it to IndexedDB.
+  stored, `store.ts` holds the state and `db.ts` writes it to IndexedDB. `readings.ts` fetches the
+  watch's readings and `recovery.ts` says what they mean.
 - `src/lib/cloud` — accounts: `records.ts` (what of the state belongs in an account), `sync.ts` (keeping
   a device and an account in step), `session.ts` (who is signed in, and when to sync), `firebase.ts`
   (the only file that knows the service is Firebase). `src/screens/cloud` is the sign-in.

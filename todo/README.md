@@ -116,5 +116,6 @@ old build against new) is the way to see what moved.
   would have caught things the review found by hand.
 - **Python dependencies** are unpinned (the web side has a lock file): `uv lock --script` would fix
   the versions the service runs with.
-- **The iPhone app** lacks ten things the web version has (ranks, routines, the rest timer and
-  editing a finished workout among them). Keep it in step, or freeze it?
+- **The iPhone app** lacks eleven things the web version has (ranks, routines, the rest timer,
+  editing a finished workout and the Recovery page among them). Keep it in step, or freeze it? For
+  Recovery it has a way the web version lacks: Apple Health, without any key.

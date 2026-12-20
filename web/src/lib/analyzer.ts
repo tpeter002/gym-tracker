@@ -114,6 +114,8 @@ export function modelChoice(settings: Settings): ModelChoice | null {
 export interface AnalyzerInfo {
   /** Empty for an analyzer from before models were selectable — it ignores the choice. */
   providers: { id: ModelProvider; defaultModel: string; hasKey: boolean }[];
+  /** Whether it has a Garmin key of its own, so readings can be fetched without one from the app. */
+  garminKey: boolean;
 }
 
 /** null when there is no analyzer at the address. */
@@ -131,6 +133,7 @@ export async function analyzerInfo(address: string): Promise<AnalyzerInfo | null
       providers: listed.flatMap((item) => (item && isProvider(item.id)
         ? [{ id: item.id, defaultModel: text(item.default_model) ?? '', hasKey: item.has_key === true }]
         : [])),
+      garminKey: body.garmin_key === true,
     };
   } catch {
     return null;

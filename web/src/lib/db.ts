@@ -7,7 +7,9 @@ import type { AppState } from './types';
 
 /** The database of the app used without an account. With one, each account has its own (see cloud/session.ts). */
 export const DB_NAME = 'gym-tracker';
-const COLLECTIONS = ['exercises', 'workouts', 'bodyWeights', 'videos'] as const;
+const COLLECTIONS = ['exercises', 'workouts', 'bodyWeights', 'videos', 'readings'] as const;
+/** 2 added the readings. */
+const VERSION = 2;
 const META = 'meta';
 /** Only in an account's database: what the cloud is known to hold (see cloud/sync.ts). */
 const SYNC = 'sync';
@@ -21,11 +23,15 @@ const SENDING = '>';
 /** `withSync`: the database of an account, which also remembers where its syncing stands. */
 export function openDatabase(name = DB_NAME, withSync = false): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, 1);
+    const request = indexedDB.open(name, VERSION);
     request.onupgradeneeded = () => {
-      for (const collection of COLLECTIONS) request.result.createObjectStore(collection, { keyPath: 'id' });
-      request.result.createObjectStore(META);
-      if (withSync) request.result.createObjectStore(SYNC);
+      // A database from an earlier version has most of these already, with everything logged in them.
+      const has = (store: string) => request.result.objectStoreNames.contains(store);
+      for (const collection of COLLECTIONS) {
+        if (!has(collection)) request.result.createObjectStore(collection, { keyPath: 'id' });
+      }
+      if (!has(META)) request.result.createObjectStore(META);
+      if (withSync && !has(SYNC)) request.result.createObjectStore(SYNC);
     };
     request.onsuccess = () => {
       // Signing out in another tab deletes the database; holding on to it would keep that waiting for good.
@@ -55,16 +61,17 @@ export async function loadState(db: IDBDatabase): Promise<AppState> {
   const tx = db.transaction([...COLLECTIONS, META], 'readonly');
   const all = <T>(name: string) => done(tx.objectStore(name).getAll() as IDBRequest<T[]>);
   const meta = tx.objectStore(META);
-  const [exercises, workouts, bodyWeights, videos, settings, libraryVersion] = await Promise.all([
+  const [exercises, workouts, bodyWeights, videos, readings, settings, libraryVersion] = await Promise.all([
     all<AppState['exercises'][number]>('exercises'),
     all<AppState['workouts'][number]>('workouts'),
     all<AppState['bodyWeights'][number]>('bodyWeights'),
     all<AppState['videos'][number]>('videos'),
+    all<AppState['readings'][number]>('readings'),
     done(meta.get('settings') as IDBRequest<unknown>),
     done(meta.get('libraryVersion') as IDBRequest<number | undefined>),
   ]);
   return {
-    exercises, workouts, bodyWeights, videos,
+    exercises, workouts, bodyWeights, videos, readings,
     // What was saved by an earlier version of the app may lack newer settings.
     settings: normalizeSettings(settings),
     libraryVersion: libraryVersion ?? 0,

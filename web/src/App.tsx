@@ -7,6 +7,7 @@ import { syncState } from './lib/cloud/session';
 import { sendWaiting } from './lib/exports';
 import { analyzePending, takeSharedLink } from './lib/identify';
 import { collectShared, ensureShareCode } from './lib/inbox';
+import { refreshReadings } from './lib/readings';
 import { navigate, useRoute } from './lib/router';
 import { useSignal } from './lib/signal';
 import { storageStatus, update, useAppState } from './lib/store';
@@ -19,6 +20,7 @@ import { ExerciseDetail, Exercises } from './screens/Exercises';
 import { History, WorkoutDetail } from './screens/History';
 import { Home } from './screens/Home';
 import { Ranks } from './screens/Ranks';
+import { Recovery } from './screens/Recovery';
 import { Settings } from './screens/settings/Settings';
 import { StrongImportPage } from './screens/settings/StrongImport';
 import { VideoDetail, Videos } from './screens/Videos';
@@ -62,7 +64,8 @@ function screenFor(route: string[], state: AppState): ReactNode {
     case 'ranks':
       return <Ranks state={state} />;
     case 'body':
-      return <Body state={state} />;
+      if (id === 'recovery') return <Recovery state={state} />;
+      return id ? <Redirect to="/body" /> : <Body state={state} />;
     case 'videos': {
       if (!id) return <Videos state={state} />;
       const video = state.videos.find((candidate) => candidate.id === id);
@@ -97,6 +100,8 @@ export function App() {
       // Links shared from other apps first, so they are identified in the same pass.
       void collectShared().then(analyzePending);
       void sendWaiting();
+      // What the watch measured since the app was last in front.
+      void refreshReadings();
     };
     sweep();
     document.addEventListener('visibilitychange', sweep);

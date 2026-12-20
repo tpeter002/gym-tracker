@@ -648,6 +648,21 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 [data-tier='diamond'] { --tier: #3d9ef0; }
 [data-tier='legend'] { --tier: #c44fd0; }
 
+/* Recovery: a finding, said in a sentence or three, with what it rests on underneath. */
+.row.insight { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
+.row.insight > svg { flex: none; margin-top: 1px; }
+.insight h3 { font-size: 17px; font-weight: 600; }
+.insight p { margin-top: 3px; color: var(--text-2); font-size: 15px; }
+.insight-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.insight-sources { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; }
+.insight-sources a, .section-footer a { color: var(--accent); }
+.insight-sources a { padding: 4px 0; }
+.badge.muted { background: var(--fill); color: var(--text-2-on-fill); }
+.ok-icon { color: var(--green); }
+.chart-title { margin-bottom: 8px; color: var(--text-2); font-size: 13px; font-weight: 600; }
+/* How the last attempt went, on a line of its own under a section's footer text. */
+.footer-note { display: block; margin-top: 4px; }
+
 .lead { margin-top: 12px; padding: 0 4px; color: var(--text-2); font-size: 15px; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title-line.strong { font-size: 20px; font-weight: 700; }

@@ -137,6 +137,29 @@ export interface BodyWeight {
   kg: number;
 }
 
+/**
+ * One day as a Garmin watch measured it. Garmin files a night under the day it
+ * ended on, so a day's sleep and HRV are those of the night before it.
+ */
+export interface Reading {
+  /** The calendar day, "2026-12-01" — which is what tells one reading from another. */
+  id: string;
+  /** Heart-rate variability averaged over the night (RMSSD), in milliseconds. */
+  hrv: number | null;
+  /** Garmin's own word on where that stands ("balanced", "unbalanced", "low"…). */
+  hrvStatus: string | null;
+  sleepSeconds: number | null;
+  /** Garmin's sleep score, out of 100. */
+  sleepScore: number | null;
+  /** Beats a minute. */
+  restingHR: number | null;
+  /** Garmin's stress level averaged over the day, out of 100. */
+  stress: number | null;
+  /** Body Battery at its fullest and emptiest that day, out of 100. */
+  batteryHigh: number | null;
+  batteryLow: number | null;
+}
+
 /** One exercise the analyzer found in a video. */
 export interface ExerciseSuggestion {
   name: string;
@@ -201,6 +224,13 @@ export interface Settings {
    * or two devices would empty each other's inbox.
    */
   shareCode: string;
+  /**
+   * A Garmin Personal API key, for fetching what the watch measured (see
+   * readings.ts). Kept in this browser only, like the keys above.
+   */
+  garminKey: string;
+  /** When the readings were last fetched in this browser; 0 when never. Stays here too. */
+  readingsFetchedAt: number;
   /** When a backup was last downloaded in this browser, or restored into it; 0 when never. Like the code above, it stays here. */
   lastBackupAt: number;
   /** The reminder to download one keeps quiet until then (see backup.ts). Stays in this browser too. */
@@ -212,6 +242,11 @@ export interface AppState {
   workouts: Workout[];
   bodyWeights: BodyWeight[];
   videos: SavedVideo[];
+  /**
+   * What the watch measured, a record a day. A copy of what Garmin holds, kept
+   * in this browser only: it is in no backup and goes to no account.
+   */
+  readings: Reading[];
   settings: Settings;
   /** Version of the built-in exercise list that has been added so far. */
   libraryVersion: number;
@@ -232,6 +267,8 @@ export const defaultSettings = (): Settings => ({
   restSound: true,
   rankStandards: '',
   shareCode: '',
+  garminKey: '',
+  readingsFetchedAt: 0,
   lastBackupAt: 0,
   backupSnoozedUntil: 0,
 });
@@ -271,6 +308,8 @@ export function normalizeSettings(raw: unknown): Settings {
     restSound: stored.restSound !== false,
     rankStandards: stored.rankStandards === 'men' || stored.rankStandards === 'women' ? stored.rankStandards : '',
     shareCode: SHARE_CODE.test(text(stored.shareCode)) ? text(stored.shareCode) : '',
+    garminKey: text(stored.garminKey),
+    readingsFetchedAt: moment(stored.readingsFetchedAt),
     lastBackupAt: moment(stored.lastBackupAt),
     backupSnoozedUntil: moment(stored.backupSnoozedUntil),
   };
@@ -282,6 +321,7 @@ export function emptyState(): AppState {
     workouts: [],
     bodyWeights: [],
     videos: [],
+    readings: [],
     settings: defaultSettings(),
     libraryVersion: 0,
   };

@@ -16,8 +16,11 @@ export const backupFilename = (now = Date.now()) => `gym-tracker-backup-${toDate
 
 export function exportBackup(state: AppState, now = Date.now()): string {
   // API keys stay out: a backup gets emailed, synced and left in download folders.
-  // So does the inbox code, which belongs to this browser alone.
-  const data: AppState = { ...state, settings: { ...state.settings, ...ownToThisBrowser(defaultSettings()) } };
+  // So does the inbox code, which belongs to this browser alone. And so do the
+  // watch's readings: they are a copy of what Garmin holds, and a file that
+  // travels like that is no place for a year of somebody's sleep and heart rate.
+  const { readings: _readings, ...kept } = state;
+  const data = { ...kept, settings: { ...state.settings, ...ownToThisBrowser(defaultSettings()) } };
   return JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now, data });
 }
 
@@ -25,20 +28,23 @@ export function exportBackup(state: AppState, now = Date.now()): string {
 export const ownToThisBrowser = (settings: Settings) => ({
   apiKeys: settings.apiKeys,
   shareCode: settings.shareCode,
+  garminKey: settings.garminKey,
+  readingsFetchedAt: settings.readingsFetchedAt,
   lastBackupAt: settings.lastBackupAt,
   backupSnoozedUntil: settings.backupSnoozedUntil,
 });
 
 /**
  * What the app holds after restoring `backup` over `current`: everything from
- * the file, plus this browser's own API keys and inbox. The file is itself a
+ * the file, plus this browser's own API keys, inbox and the watch's readings
+ * (which no file holds). The file is itself a
  * backup of what the app now holds, so the time it was made counts as this
  * browser's last backup (never a later one than now, whatever the file says).
  */
 export function restoreBackup(current: AppState, backup: Backup, now = Date.now()): AppState {
   const own = ownToThisBrowser(current.settings);
   const lastBackupAt = Math.max(own.lastBackupAt, Math.min(backup.exportedAt ?? 0, now));
-  return { ...backup.state, settings: { ...backup.state.settings, ...own, lastBackupAt } };
+  return { ...backup.state, readings: current.readings, settings: { ...backup.state.settings, ...own, lastBackupAt } };
 }
 
 // --- the reminder -------------------------------------------------------------------
@@ -267,6 +273,7 @@ export function parseBackup(text: string): Backup {
       workouts,
       bodyWeights: distinct(list(data.bodyWeights, 'body weights', readBodyWeight)),
       videos: distinct(list(data.videos, 'videos', readVideo)),
+      readings: [], // never taken from a file: restoring keeps the ones this browser has
       // Keys, the inbox code and this browser's backup bookkeeping are never taken from a file, whatever it claims to hold.
       settings: { ...normalizeSettings(data.settings), ...ownToThisBrowser(defaultSettings()) },
       libraryVersion: numOrNull(data.libraryVersion) ?? 0,

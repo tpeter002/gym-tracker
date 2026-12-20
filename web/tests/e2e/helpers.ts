@@ -280,3 +280,49 @@ export async function mockInbox(page: Page, urls: string[] = []): Promise<InboxM
   });
   return mock;
 }
+
+/** The analyzer's side of the watch's readings, as the browser tests steer it. */
+export interface ReadingsMock {
+  /** What /garmin/readings answers. */
+  answer: { status: number; json: unknown };
+  /** Whether the analyzer says it has a Garmin key of its own. */
+  ownKey: boolean;
+  /** Every body posted to /garmin/readings. */
+  requests: { start: string; end: string; api_key?: string }[];
+}
+
+/**
+ * Six weeks of made-up days ending today, as the analyzer sends them: five
+ * ordinary weeks, then a rough one — HRV down all week, the pulse up for three
+ * days, the last two nights short.
+ */
+export function roughWeek(now = Date.now()): Record<string, unknown>[] {
+  const today = new Date(now);
+  return Array.from({ length: 42 }, (_, index) => {
+    const ago = 41 - index;
+    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ago, 12);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return {
+      date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`,
+      hrv: ago < 7 ? 44 : ago % 2 ? 58 : 66,
+      hrv_status: ago < 7 ? 'low' : 'balanced',
+      sleep_seconds: ago < 2 ? 5 * 3600 + 600 : 7.5 * 3600,
+      sleep_score: ago < 2 ? 52 : 81,
+      resting_hr: ago < 3 ? 58 : 49 + (ago % 3),
+      stress: ago < 7 ? 46 : 28,
+      battery_high: ago < 7 ? 61 : 92,
+      battery_low: 18,
+    };
+  });
+}
+
+/** Stands in for /garmin/readings, and for the /health that says whether the analyzer has a key. */
+export async function mockReadings(page: Page, days: Record<string, unknown>[] = roughWeek()): Promise<ReadingsMock> {
+  const mock: ReadingsMock = { answer: { status: 200, json: { days, problems: [] } }, ownKey: false, requests: [] };
+  await page.route('**/health', (route) => route.fulfill({ json: { ok: true, providers: [], garmin_key: mock.ownKey } }));
+  await page.route('**/garmin/readings', (route) => {
+    mock.requests.push(JSON.parse(route.request().postData() ?? '{}'));
+    return route.fulfill({ status: mock.answer.status, json: mock.answer.json });
+  });
+  return mock;
+}

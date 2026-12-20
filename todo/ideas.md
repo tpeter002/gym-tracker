@@ -122,56 +122,44 @@ processor and graphics chip.
   the files add to what the browser stores for offline use, the camera needs the https address,
   and tests need recorded sequences of points rather than a camera.
 
-## Garmin: bring the watch's data in
+## Garmin: the watch's data — sleep, HRV and resting heart rate are built
 
-Today the app only sends to Garmin Connect: a finished workout, as a FIT file. The idea is to read
-from it as well, so that a workout carries what the watch measured and the app knows about more
-than sets and reps.
+Body → Recovery shows what a Garmin watch measured and says what it means for lifting, each line
+with its source (the web README has the rules under "Recovery"; the analyzer's README has how the
+key is made). It reads with Garmin's own Personal API, through the analyzer.
 
-**What it could show**
+**Not checked against a real account yet.** Garmin publishes the API's addresses but not what its
+answers look like; `server/readings.py` looks for each value under the names Garmin Connect is known
+to use. The first thing to do with a real key is `uv run server/analyzer.py --garmin-shapes` and to
+compare what it prints with what the Recovery page shows. Also unknown until then: Garmin's request
+limits (a first fetch of four months is some twenty-five requests) and how far back it answers.
+
+**Still open**
 
 - *A workout's heart rate:* average, peak and calories, and the curve with the sets marked on it —
-  taken from the activity the watch recorded over the same time. How far the heart rate came down
-  before the next set says something about the rest that a timer can't.
-- *The day behind a workout:* last night's sleep, HRV, resting heart rate, Body Battery — kept on
-  the workout, so that a poor session or a lift standing still (`web/src/lib/progress.ts`) can be
-  read against them.
+  from the activity the watch recorded over the same time. The Personal API lists activities and
+  hands out their FIT files. **The app does not record when a set was ticked** (the FIT file it
+  sends to Garmin spreads the sets evenly over the workout); marking sets on a curve needs that
+  moment, and past workouts will never have it — so recording it is worth doing before the rest.
 - *Everything else that was done,* on the History calendar: runs, rides and swims from the watch
   next to the gym days.
-- *Body weight,* in either direction, if weigh-ins are kept in Garmin Connect.
-
-**What is known** (looked up in December 2026; nothing here has been tried)
-
-- **Garmin's own Personal API,** open since October 2026. A key is made by hand in Garmin Connect's
-  settings (valid for 30 days up to a year) and exchanged for a token that lasts 24 hours. It only
-  reads. Garmin's page lists activities (as JSON and as the FIT file) and "health data" (JSON)
-  without naming the fields; one report says the files it hands out may lack VO2 max and recovery
-  time. Not found: whether sleep, HRV and Body Battery are in it, the request limits, how far back
-  it goes, and whether a web page may call it directly or only a server. It is meant for a person's
-  own data, which fits "each person brings their own key".
-- **The unofficial `garminconnect` library,** which the analyzer already uses for sending, reads
-  all of the above (an activity's details, a strength activity's sets, sleep, HRV, Body Battery,
-  stress, training readiness, weigh-ins) and also writes: weigh-ins, and sets onto an activity that
-  exists. Its sign-in broke in March 2026 when Garmin changed theirs and was repaired since; Garmin
-  has refused sign-ins for stretches. It takes the account's password once.
-- **Apple Health** receives from Garmin Connect: all-day and resting heart rate, sleep with its
-  stages, steps, energy, weight, and workouts with only their highest and lowest heart rate — not
-  HRV. A web page cannot read Health, so this is the same detour as in the Yazio idea above.
-- **Heart rate live, during a workout:** not from a web page on an iPhone, as far as known (its
-  browser has no Bluetooth for pages). The iPhone app could listen to the watch's heart-rate
-  broadcast.
-- **The app does not record when a set was ticked.** The FIT file it sends spreads the sets evenly
-  over the workout. Marking sets on a heart-rate curve needs that moment, and past workouts will
-  never have it.
-- Nothing has been sent to, or read from, a real Garmin account yet.
-
-**One activity or two.** If the watch records the session as well, sending the app's file leaves
-two activities in Garmin Connect. Reading allows the other way round: find the watch's activity and
-write the app's sets onto it — with the unofficial library only.
-
-**First step:** record the moment a set is ticked done; it is cheap, and only workouts from then on
-have it. Then make a Personal API key and look at what it returns for one strength activity and
-for one day — that settles which of the two routes this is built on.
+- *Body weight* from Garmin Connect, if weigh-ins are kept there (the Personal API reads them).
+- *One activity or two.* If the watch records the session as well, sending the app's file leaves two
+  activities in Garmin Connect. The other way round — writing the app's sets onto the watch's
+  activity — exists only in the unofficial `garminconnect` library that sending already uses; the
+  Personal API cannot write.
+- *The line on the Workout tab.* What is outside the usual range is said on the Body tab and on the
+  Recovery page; the place it would be seen before training is the Workout tab.
+- *More to compare in the log:* the night after leg days against other days, resting heart rate the
+  morning after, training load by week against the week's HRV. Each needs more days than a few
+  months give, and each more comparison makes a chance finding likelier.
+- *Readings on every device:* they are kept per browser, out of backups and accounts on purpose.
+  Syncing them means health data in the account's database, which the person running a copy can
+  open in its console — the encryption idea in [README.md](README.md) would have to come first.
+- *Other watches.* Apple Health holds sleep, resting heart rate and HRV for an Apple Watch (and from
+  Garmin Connect everything but HRV), but a web page cannot read Health — the iPhone app could.
+- *Heart rate live, during a workout:* not from a web page on an iPhone, as far as known (its
+  browser has no Bluetooth for pages). The iPhone app could listen to the watch's broadcast.
 
 ## Others
 

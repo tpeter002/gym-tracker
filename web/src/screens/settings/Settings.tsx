@@ -17,6 +17,7 @@ import { LinkRow, Page, Section } from '../../ui/layout';
 import { ConfirmDialog } from '../../ui/overlays';
 import { Account } from './Account';
 import { Connections } from './Connections';
+import { GarminReadings } from './GarminReadings';
 import { ShareFromOtherApps } from './ShareFromOtherApps';
 import { readText, UNITS } from './shared';
 import type { Note } from './shared';
@@ -179,6 +180,8 @@ export function Settings({ state }: { state: AppState }) {
       <VideoModel settings={settings} checked={checked} />
 
       <Connections settings={settings} />
+
+      <GarminReadings state={state} checked={checked} />
 
       {backup && (
         <ConfirmDialog

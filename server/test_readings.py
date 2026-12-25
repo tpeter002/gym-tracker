@@ -7,15 +7,15 @@
     uv run server/test_readings.py
 
 Nothing here talks to Garmin: its Personal API is an in-process stand-in that
-records what it is asked. The answers it gives are made up, in the shapes
-Garmin Connect is known to use — what a real account returns is still to be
-checked with `uv run server/analyzer.py --garmin-shapes`.
+records what it is asked. The answers it gives are made up, in the form of the
+specification on Garmin's documentation page.
 """
 
 from __future__ import annotations
 
 import base64
 import datetime
+import email.utils
 import json
 import sys
 import time
@@ -50,6 +50,7 @@ class Garmin:
         self.issued = 0
         self.key_status = 200
         self.refuse: dict[str, int] = {}  # a piece of a path → the status every request to it gets
+        self.refusal_headers: dict[str, str] = {}
         self.reject_token: str | None = None  # a token that is turned away, as one revoked early would be
         self.empty: set[str] = set()  # days the watch wasn't worn
         self.failure: Exception | None = None
@@ -71,7 +72,7 @@ class Garmin:
         assert request.headers["authorization"].startswith("Bearer header.")
         for piece, status in self.refuse.items():
             if piece in path:
-                return httpx.Response(status, text=f"no, and here is the key back: {KEY}")
+                return httpx.Response(status, text=f"no, and here is the key back: {KEY}", headers=self.refusal_headers)
         if path.startswith("/hrv-service/hrv/daily/"):
             start, end = path.split("/")[-2:]
             return httpx.Response(200, json={"userProfilePk": 1, "hrvSummaries": [
@@ -82,22 +83,16 @@ class Garmin:
         params = dict(request.url.params)
         if path == "/sleep-service/sleep/dailySleepSummariesByDate":
             return httpx.Response(200, json=[
-                {"dailySleepDTO": {"calendarDate": day, "sleepTimeSeconds": 25_200 + 600 * index, "napTimeSeconds": 0,
-                                   "deepSleepSeconds": 5000, "sleepScores": {"overall": {"value": 70 + index, "qualifierKey": "FAIR"}}}}
+                {"id": index, "calendarDate": day, "sleepTimeSeconds": 25_200 + 600 * index, "napTimeSeconds": 0, "deepSleepSeconds": 5000,
+                 "sleepScores": {"overall": {"value": 70 + index, "qualifierKey": "FAIR"}, "remPercentage": {"value": 21}}}
                 for index, day in enumerate(days_between(params["startDate"], params["endDate"])) if day not in self.empty])
         if path == "/usersummary-service/v2/dailysummaries":
             return httpx.Response(200, json={"data": [
-                {"calendarDate": day, "restingHeartRate": 50 + index, "averageStressLevel": 30, "totalSteps": 8000,
-                 "bodyBatteryHighestValue": 88, "bodyBatteryLowestValue": 20}
+                {"calendarDate": day, "source": "garmin", "movement": {"steps": {"goal": 9000, "value": 8000}},
+                 "heartRate": {"minValue": 44, "maxValue": 150, "restingValue": 50 + index},
+                 "stress": {"avgLevel": 30, "maxLevel": 90, "qualifier": "balanced"},
+                 "bodyBattery": {"minValue": 20, "maxValue": 88, "latestValue": 41}}
                 for index, day in enumerate(days_between(params["startDate"], params["endDate"])) if day not in self.empty]})
-        if path.startswith("/usersummary-service/stats/stress/daily/"):
-            start, end = path.split("/")[-2:]
-            return httpx.Response(200, json=[{"calendarDate": day, "values": {"overallStressLevel": 44, "highStressDuration": 600}}
-                                             for day in days_between(start, end) if day not in self.empty])
-        if path == "/wellness-service/wellness/bodyBattery/reports/daily":
-            return httpx.Response(200, json=[
-                {"date": day, "charged": 60, "drained": 55, "bodyBatteryValuesArray": [[1, 35], [2, 92], [3, 18]]}
-                for day in days_between(params["startDate"], params["endDate"]) if day not in self.empty])
         return httpx.Response(404, text="Not Found")
 
     def paths(self) -> list[str]:
@@ -105,9 +100,11 @@ class Garmin:
 
 
 @pytest.fixture(autouse=True)
-def clean_slate(monkeypatch):
-    """Each test starts with no token in memory and no key in the environment."""
+def clean_slate(monkeypatch, tmp_path):
+    """Each test starts with no token in memory, no key in the environment and nothing asked yet — and doesn't wait."""
     readings._tokens.clear()
+    monkeypatch.setattr(readings, "STORE", tmp_path / "garmin-requests.json")
+    monkeypatch.setattr(readings, "PACE", 0.0)
     monkeypatch.delenv(readings.KEY_ENV, raising=False)
     monkeypatch.delenv("GARMIN_PERSONAL_API_BASE_URL", raising=False)
 
@@ -135,13 +132,14 @@ def test_a_day_is_one_record_with_what_each_answer_holds(garmin, api):
     assert answer.status_code == 200
     body = answer.json()
     assert body["problems"] == []
+    assert body["requests"] == {"used": 4, "limit": 30}  # the key's exchange and one for each kind
     assert [day["date"] for day in body["days"]] == ["2026-12-01", "2026-12-02", "2026-12-03"]
     assert body["days"][1] == {
         "date": "2026-12-02",
         "hrv": 56, "hrv_status": "balanced",
         "sleep_seconds": 25_800, "sleep_score": 71,
         "resting_hr": 51,
-        "stress": 30,  # the day's summary has it, so the separate stress answer adds nothing
+        "stress": 30,
         "battery_high": 88, "battery_low": 20,
     }
 
@@ -158,13 +156,16 @@ def test_the_key_is_exchanged_once_and_every_request_carries_the_token(garmin, a
         assert KEY not in str(request.url)
 
 
-def test_a_long_span_is_asked_for_four_weeks_at_a_time(garmin, api):
-    answer = ask(api, "2026-09-01", "2026-10-10")  # 40 days
-    assert len(answer.json()["days"]) == 40
-    hrv = [path for path in garmin.paths() if path.startswith("/hrv-service/")]
-    assert hrv == ["/hrv-service/hrv/daily/2026-09-01/2026-09-28", "/hrv-service/hrv/daily/2026-09-29/2026-10-10"]
+def test_four_months_take_seven_requests(garmin, api):
+    # What the app asks for the first time: 120 days. Only sleep has to be asked for a month at a time.
+    answer = ask(api, "2026-08-23", "2026-12-20")
+    assert len(answer.json()["days"]) == 120
+    assert [path.split("/")[1] for path in garmin.paths()] == [
+        "personalapitoken-service", "hrv-service", *["sleep-service"] * 4, "usersummary-service"]
+    assert garmin.paths()[1] == "/hrv-service/hrv/daily/2026-08-23/2026-12-20"
     sleep = [dict(request.url.params) for request in garmin.requests if "sleep-service" in request.url.path]
-    assert sleep == [{"startDate": "2026-09-01", "endDate": "2026-09-28"}, {"startDate": "2026-09-29", "endDate": "2026-10-10"}]
+    assert sleep == [{"startDate": "2026-08-23", "endDate": "2026-09-22"}, {"startDate": "2026-09-23", "endDate": "2026-10-23"},
+                     {"startDate": "2026-10-24", "endDate": "2026-11-23"}, {"startDate": "2026-11-24", "endDate": "2026-12-20"}]
 
 
 def test_days_the_watch_was_not_worn_are_left_out(garmin, api):
@@ -189,32 +190,32 @@ def test_days_outside_what_was_asked_are_not_passed_on(garmin, api, monkeypatch)
 
 def test_values_that_cannot_be_true_are_dropped():
     assert readings.read_hrv({"lastNightAvg": 0, "status": ""}) == {"hrv": None, "hrv_status": None}
-    assert readings.read_hrv({"lastNightAvg": True}) == {"hrv": None, "hrv_status": None}  # true is not a number
-    assert readings.read_hrv({"hrvSummary": {"lastNightAvg": 48.5, "status": "LOW"}}) == {"hrv": 48.5, "hrv_status": "low"}
+    assert readings.read_hrv({"lastNightAvg": True, "status": "NONE"}) == {"hrv": None, "hrv_status": None}  # true is not a number
+    assert readings.read_hrv({"lastNightAvg": 48, "status": "INVALID"}) == {"hrv": 48, "hrv_status": None}
     assert readings.read_sleep({"sleepTimeSeconds": 600})["sleep_seconds"] is None  # ten minutes is not a night
-    assert readings.read_sleep({"sleepTimeSeconds": 90_000})["sleep_seconds"] is None
-    assert readings.read_summary({"restingHeartRate": 400, "averageStressLevel": -1}) == {
+    assert readings.read_sleep({"sleepTimeSeconds": 90_000, "sleepScores": None}) == {"sleep_seconds": None, "sleep_score": None}
+    assert readings.read_summary({"heartRate": {"restingValue": 400}, "stress": {"avgLevel": -1}, "bodyBattery": None}) == {
         "resting_hr": None, "stress": None, "battery_high": None, "battery_low": None}
 
 
-def test_values_are_found_under_the_other_names_garmin_uses():
-    assert readings.read_sleep({"sleepTimeSeconds": 27_000, "overallSleepScore": {"value": 82}}) == {"sleep_seconds": 27_000, "sleep_score": 82}
-    assert readings.read_sleep({"totalSleepSeconds": 27_000, "sleepScore": 64}) == {"sleep_seconds": 27_000, "sleep_score": 64}
-    assert readings.read_stress({"values": {"overallStressLevel": 37}}) == {"stress": 37}
-    assert readings.read_summary({"restingHeartRateInBeatsPerMinute": 47})["resting_hr"] == 47
-    # Body Battery by its samples when the day has no totals; a sample may carry a word between its time and its level.
-    assert readings.read_battery({"bodyBatteryValuesArray": [[1, "ACTIVE", 41, 1.0], [2, "SLEEP", 97, 1.0], [3, None]]}) == {
-        "battery_high": 97, "battery_low": 41}
-    assert readings.read_battery({"bodyBatteryValuesArray": []}) == {"battery_high": None, "battery_low": None}
+def test_a_nap_does_not_take_the_place_of_the_night(garmin, api, monkeypatch):
+    real = garmin.handle
+    sleeps = [{"calendarDate": "2026-12-01", "sleepTimeSeconds": 4000, "sleepScores": {"overall": {"value": 20}}},
+              {"calendarDate": "2026-12-01", "sleepTimeSeconds": 27_000, "sleepScores": {"overall": {"value": 81}}},
+              {"calendarDate": "2026-12-01", "sleepTimeSeconds": None}]
+    monkeypatch.setattr(readings, "http_client", lambda: httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json=sleeps) if "sleep-service" in request.url.path else real(request))))
+    day = ask(api, "2026-12-01", "2026-12-01").json()["days"][0]
+    assert (day["sleep_seconds"], day["sleep_score"]) == (27_000, 81)
 
 
-def test_records_are_found_however_the_answer_wraps_them():
-    wrapped = {"data": {"items": [{"date": "2026-12-01T00:00:00", "x": 1}, {"calendarDate": "2026-12-02"}, {"noDate": True}]}}
-    assert [day for day, _ in readings.day_records(wrapped)] == ["2026-12-01", "2026-12-02"]
-    assert list(readings.day_records(None)) == []
-    assert list(readings.day_records("2026-12-01")) == []
-    # A value inside a list of samples is not the day's value.
-    assert readings.find({"samples": [{"restingHeartRate": 99}], "inner": {"restingHeartRate": 51}}, "restingHeartRate") == 51
+def test_an_answer_in_another_form_is_said_not_swallowed(garmin, api, monkeypatch):
+    real = garmin.handle
+    monkeypatch.setattr(readings, "http_client", lambda: httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"summaries": []}) if "hrv-service" in request.url.path else real(request))))
+    body = ask(api).json()
+    assert body["problems"] == ["hrv: Garmin's answer isn't in the form it documents."]
+    assert [day["resting_hr"] for day in body["days"]] == [50, 51, 52]
 
 
 # --- when Garmin says no -------------------------------------------------------
@@ -265,20 +266,6 @@ def test_one_answer_failing_leaves_the_rest_and_says_so(garmin, api):
     assert KEY not in json.dumps(body)  # Garmin's own words are passed on, the key in them is not
 
 
-def test_being_limited_stops_asking_and_keeps_what_was_read(garmin, api):
-    garmin.refuse = {"/sleep-service/": 429}
-    body = ask(api).json()
-    assert [day["hrv"] for day in body["days"]] == [55, 56, 57]
-    assert body["problems"] == ["sleep: Garmin is limiting requests right now; try again in an hour."]
-    assert not any("usersummary" in path or "wellness" in path for path in garmin.paths())  # it stopped there
-
-
-def test_with_nothing_read_the_refusal_is_the_answer(garmin, api):
-    garmin.refuse = {"/hrv-service/": 429}
-    answer = ask(api)
-    assert answer.status_code == 429 and "limiting" in answer.json()["detail"]
-
-
 def test_garmin_out_of_reach_is_a_502(garmin, api):
     garmin.failure = httpx.ConnectError("no route")
     answer = ask(api)
@@ -286,8 +273,9 @@ def test_garmin_out_of_reach_is_a_502(garmin, api):
 
 
 def test_an_answer_with_nothing_in_it_is_no_days_and_no_problem(garmin, api):
-    garmin.refuse = {"/hrv-service/": 204, "/sleep-service/": 404, "usersummary": 204, "wellness": 204}
-    assert ask(api).json() == {"days": [], "problems": []}
+    garmin.refuse = {"/hrv-service/": 204, "/sleep-service/": 404, "usersummary": 204}
+    body = ask(api).json()
+    assert (body["days"], body["problems"]) == ([], [])
 
 
 @pytest.mark.parametrize("start, end", [
@@ -300,6 +288,127 @@ def test_a_span_that_makes_no_sense_is_refused_before_garmin_is_asked(garmin, ap
     assert ask(api, start, end).status_code == 422
     assert garmin.requests == []
 
+
+# --- staying clear of Garmin's limits ------------------------------------------
+
+def store(asked_ago: list[float] = (), silent_for: float | None = None) -> None:
+    """Puts requests made so many seconds ago into the count, and a silence that has so long to go."""
+    now = time.time()
+    data: dict = {"asked": [now - ago for ago in asked_ago]}
+    if silent_for is not None:
+        data["silent_until"] = now + silent_for
+    readings.STORE.write_text(json.dumps(data))
+
+
+def test_every_request_is_counted_and_the_file_holds_only_when(garmin, api):
+    ask(api)
+    ask(api)
+    kept = json.loads(readings.STORE.read_text())
+    assert len(kept["asked"]) == len(garmin.requests) == 7  # the token is exchanged once
+    assert set(kept) == {"asked"} and all(isinstance(at, float) for at in kept["asked"])
+
+
+def test_the_ceiling_is_never_passed_however_often_the_app_asks(garmin, api):
+    answers = [ask(api) for _ in range(40)]
+    assert len(garmin.requests) <= readings.MOST_REQUESTS == 30
+    assert answers[0].status_code == 200
+    assert answers[-1].status_code == 429
+    assert "in the last 24 hours, and the analyzer stops at 30" in answers[-1].json()["detail"]
+    assert "Try again in about 24 hours." in answers[-1].json()["detail"]
+
+
+def test_a_restart_does_not_start_the_count_over(garmin, api):
+    store(asked_ago=[60 * minute for minute in range(1, 31)])
+    assert ask(api).status_code == 429
+    assert garmin.requests == []
+
+
+def test_a_fetch_that_would_not_fit_is_not_begun(garmin, api):
+    store(asked_ago=[3600] * 24)  # six left, and four months take seven
+    assert ask(api, "2026-08-23", "2026-12-20").status_code == 429
+    assert garmin.requests == []
+    assert ask(api).status_code == 200  # a few days take four
+
+
+def test_requests_older_than_a_day_no_longer_count(garmin, api):
+    store(asked_ago=[24 * 3600 + 60] * 30)
+    assert ask(api).status_code == 200
+    # And it says when there is room again: here when the four oldest have aged out, in two hours.
+    readings._tokens.clear()
+    store(asked_ago=[22 * 3600] * 4 + [60] * 26)
+    assert "Try again in about 2 hours." in ask(api).json()["detail"]
+
+
+def test_replacing_a_token_counts_against_the_ceiling_too(garmin, api):
+    garmin.reject_token = garmin.tokens[0]
+    store(asked_ago=[3600] * 26)  # four left: enough for the plan, not for a second token as well
+    body = ask(api).json()
+    assert len(garmin.requests) == 4
+    assert [day["hrv"] for day in body["days"]] == [55, 56, 57]
+    assert body["problems"][0].startswith("sleep: Garmin was asked 30 times")
+
+
+def test_once_garmin_says_too_many_nothing_more_is_asked(garmin, api):
+    garmin.refuse = {"/sleep-service/": 429}
+    body = ask(api).json()
+    assert [day["hrv"] for day in body["days"]] == [55, 56, 57]  # what was read before is kept
+    assert body["problems"] == ["sleep: Garmin is limiting requests, so it is left alone for now. Try again in about 6 hours."]
+    asked = len(garmin.requests)
+    assert not any("usersummary" in path for path in garmin.paths())  # it stopped there
+
+    garmin.refuse = {}
+    answer = ask(api)  # asked for by hand, or after a restart: the same
+    assert answer.status_code == 429 and "left alone" in answer.json()["detail"]
+    assert len(garmin.requests) == asked
+
+
+@pytest.mark.parametrize("said, wait", [
+    ({}, 6 * 3600),
+    ({"Retry-After": "7200"}, 7200),
+    ({"Retry-After": "5"}, 3600),  # never less than an hour
+    ({"Retry-After": "soon"}, 6 * 3600),
+])
+def test_the_silence_is_as_long_as_garmin_asks_for(garmin, api, said, wait):
+    garmin.refuse = {"/hrv-service/": 429}
+    garmin.refusal_headers = said
+    assert ask(api).status_code == 429
+    until = json.loads(readings.STORE.read_text())["silent_until"]
+    assert until - time.time() == pytest.approx(wait, abs=5)
+
+
+def test_retry_after_may_be_a_date():
+    in_three_hours = email.utils.formatdate(time.time() + 3 * 3600, usegmt=True)
+    assert readings.retry_after(httpx.Response(429, headers={"Retry-After": in_three_hours})) == pytest.approx(3 * 3600, abs=5)
+
+
+def test_a_silence_that_is_over_is_over(garmin, api):
+    store(silent_for=-1)
+    assert ask(api).status_code == 200
+
+
+def test_the_exchange_of_the_key_can_be_limited_too(garmin, api):
+    garmin.key_status = 429
+    assert ask(api).status_code == 429
+    assert ask(api).status_code == 429
+    assert garmin.paths() == [readings.TOKEN_PATH]
+
+
+def test_without_being_able_to_count_it_does_not_ask(garmin, api, monkeypatch, tmp_path):
+    monkeypatch.setattr(readings, "STORE", tmp_path / "gone" / "garmin-requests.json")
+    answer = ask(api)
+    assert answer.status_code == 500 and "didn't ask" in answer.json()["detail"]
+    assert garmin.requests == []
+
+
+def test_there_is_a_pause_between_two_requests(garmin, api, monkeypatch):
+    waits: list[float] = []
+    monkeypatch.setattr(readings, "PACE", 1.0)
+    monkeypatch.setattr(readings.time, "sleep", waits.append)
+    ask(api)
+    assert len(waits) == 3 and all(0.5 < wait <= 1 for wait in waits)  # before each but the first
+
+
+# --- what is said about a request ----------------------------------------------
 
 def test_the_key_stays_out_of_what_is_printed_about_a_request():
     assert KEY not in repr(readings.ReadingsRequest(start="2026-12-01", end="2026-12-02", api_key=KEY))
@@ -317,9 +426,11 @@ def test_printing_the_shapes_asks_each_address_and_prints_no_reading(garmin, mon
     monkeypatch.setenv(readings.KEY_ENV, KEY)
     readings.print_shapes(days=3)
     printed = capsys.readouterr().out
-    for kind in ("hrv", "sleep", "summary", "stress", "battery"):
+    for kind in ("hrv", "sleep", "summary"):
         assert f"== {kind}: GET " in printed
     assert "values understood: hrv, hrv_status" in printed
+    assert "values understood: battery_high, battery_low, resting_hr, stress" in printed
+    assert len(garmin.requests) == 4
     assert '"lastNightAvg": "int"' in printed
     assert KEY not in printed and "25200" not in printed and "BALANCED" not in printed
 

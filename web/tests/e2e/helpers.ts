@@ -318,7 +318,7 @@ export function roughWeek(now = Date.now()): Record<string, unknown>[] {
 
 /** Stands in for /garmin/readings, and for the /health that says whether the analyzer has a key. */
 export async function mockReadings(page: Page, days: Record<string, unknown>[] = roughWeek()): Promise<ReadingsMock> {
-  const mock: ReadingsMock = { answer: { status: 200, json: { days, problems: [] } }, ownKey: false, requests: [] };
+  const mock: ReadingsMock = { answer: { status: 200, json: { days, problems: [], requests: { used: 7, limit: 30 } } }, ownKey: false, requests: [] };
   await page.route('**/health', (route) => route.fulfill({ json: { ok: true, providers: [], garmin_key: mock.ownKey } }));
   await page.route('**/garmin/readings', (route) => {
     mock.requests.push(JSON.parse(route.request().postData() ?? '{}'));

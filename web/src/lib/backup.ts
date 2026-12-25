@@ -30,6 +30,7 @@ export const ownToThisBrowser = (settings: Settings) => ({
   shareCode: settings.shareCode,
   garminKey: settings.garminKey,
   readingsFetchedAt: settings.readingsFetchedAt,
+  readingsGapFrom: settings.readingsGapFrom,
   lastBackupAt: settings.lastBackupAt,
   backupSnoozedUntil: settings.backupSnoozedUntil,
 });

@@ -206,11 +206,30 @@ lasts — up to a year), with no password involved, and that can only read.
 - The analyzer exchanges the key for a token that lasts a day and keeps that in memory only. The key
   is written nowhere, and neither is anything that was read: the readings go to the app and are kept
   there.
-- A long span is asked for four weeks at a time. When one kind of reading can't be had, the others
-  are still returned, with a note of what is missing.
+- When one kind of reading can't be had, the others are still returned, with a note of what is
+  missing; the app asks for those days again next time.
 
-Garmin publishes the addresses but not what the answers look like, so each value is looked for under
-the names Garmin Connect is known to use. To see what your account really returns:
+**Garmin limits how often it may be asked, and doesn't say how often that is** (its
+[FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) only says that there
+are limits and that they change). One user reported being refused after some 47 requests in a day,
+others made hundreds. The analyzer keeps well clear of that:
+
+- Three requests cover everything, plus one a day for the token. The first fetch, of four months, is
+  seven, because sleep comes a month at a time. The app fetches by itself once a day — every four
+  hours at most until last night's sleep has arrived.
+- It never makes more than **30 requests in any 24 hours**, whoever asks and with whichever key, and
+  leaves a second between two. A fetch that wouldn't fit is not begun; the app says when there is
+  room again.
+- When Garmin does refuse (429), nothing more is asked for as long as Garmin says — an hour at
+  least, six when it doesn't say.
+- The times of the requests are kept in `server/garmin-requests.json` (no key, no reading), so that a
+  restart doesn't start the count over. If that can't be written, Garmin is not asked.
+
+The count covers this analyzer only: another program using a key of the same account asks on top.
+
+The addresses, their longest spans and the names of the values are from the specification on
+[Garmin's documentation page](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/).
+To see what your account really returns, at the cost of four requests:
 
 ```sh
 uv run server/analyzer.py --garmin-shapes
@@ -241,5 +260,5 @@ What has been run against the real thing, and what has not:
   Strava and Garmin as far as a made-up key or login gets, which each refuses as it should.
 - **Not yet:** an analysis by Z.ai's free model or by Claude with a real key; anything posted to a
   real Strava or Garmin account, so how the sets appear in Garmin Connect is still to be seen; and
-  the readings with a real Garmin key — whether each value is where `readings.py` looks for it is
-  what `--garmin-shapes` is there to show.
+  the readings with a real Garmin key — `readings.py` follows Garmin's specification, and
+  `--garmin-shapes` is there to show whether a real account's answers do.

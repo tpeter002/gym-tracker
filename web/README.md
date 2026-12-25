@@ -231,8 +231,10 @@ own page, with the date of the last step up.
 stress, Body Battery — and says what it means for lifting. Setting it up is one key, under
 **Settings → Garmin readings** (how to make it is in
 [the analyzer's README](../server/README.md#reading-a-garmin-watchs-measurements)). The app then
-fetches by itself whenever it is opened within reach of the analyzer, at most every three hours: the
-last four months the first time, the days around the newest one after that.
+fetches by itself when it is opened within reach of the analyzer: the last four months the first
+time, the days around the newest one after that. Garmin limits how often it may be asked, so once
+last night's sleep has arrived it doesn't ask again until the next day, and until then every four
+hours at most; the analyzer has a ceiling of its own on top.
 
 Everything it says rests on published research, with the source linked beside it, and says so where
 the research is thin (`src/lib/recovery.ts` has the rules and the sources in one place):

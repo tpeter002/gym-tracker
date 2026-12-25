@@ -26,7 +26,9 @@ server/connections.json
 server/garmin-tokens/
 # Links shared from other apps, waiting for the web app
 server/inbox.json
-# A store file on its way to replacing one of the two above
+# When Garmin was asked for readings, for staying clear of its limits
+server/garmin-requests.json
+# A store file on its way to replacing one of those above
 server/*.tmp
 __pycache__/
 .pytest_cache/

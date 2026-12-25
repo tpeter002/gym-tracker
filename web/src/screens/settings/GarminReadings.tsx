@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { changeSettings } from '../../lib/actions';
 import { analyzerInfo } from '../../lib/analyzer';
 import { cloudConfig } from '../../lib/cloud/config';
-import { dayTime, fetchReadings, fetching, forgetReadings, readingsProblem } from '../../lib/readings';
+import { dayTime, fetchReadings, fetching, forgetReadings, garminRequests, readingsProblem } from '../../lib/readings';
 import { useSignal } from '../../lib/signal';
 import { update } from '../../lib/store';
 import type { AppState } from '../../lib/types';
@@ -18,6 +18,7 @@ export function GarminReadings({ state, checked }: { state: AppState; checked: n
   const { settings, readings } = state;
   const busy = useSignal(fetching);
   const problem = useSignal(readingsProblem);
+  const requests = useSignal(garminRequests);
   const [analyzerHasKey, setAnalyzerHasKey] = useState(false);
   const [fetched, setFetched] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -48,7 +49,9 @@ export function GarminReadings({ state, checked }: { state: AppState; checked: n
           only read, and lasts up to a year. The key stays in this browser (backups leave it out) and is sent to your analyzer
           with each fetch, which asks Garmin. The readings are kept in this browser only: in no backup{cloudConfig ? ', and not in your account' : ''}.
           {problem && <span className="footer-note error-text" role="status">{problem}</span>}
-          {!problem && fetched && <span className="footer-note ok-text" role="status">Fetched.</span>}
+          {!problem && fetched && <span className="footer-note ok-text" role="status">
+            Fetched.{requests && ` Garmin was asked ${requests.used} times in the last 24 hours; the analyzer stops at ${requests.limit}, to stay clear of its limits.`}
+          </span>}
         </>
       }
     >

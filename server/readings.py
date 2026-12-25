@@ -16,44 +16,67 @@ The key comes with each request, or from GARMIN_PERSONAL_API_KEY in
 server/.env. It is never written anywhere; the token it is exchanged for is
 kept in memory only, and nothing that was read is kept at all.
 
-Garmin publishes the addresses (github.com/garmin/connect-personal-api-python)
-but not what the answers look like, so each value is looked for under the
-names Garmin Connect is known to use, wherever in an answer they are.
+Garmin limits how often it may be asked and does not say how often that is
+("Rate limits may be adjusted periodically", its FAQ says), so this keeps well
+clear: few requests, a pause between them, a ceiling of its own for any 24
+hours, and silence for as long as Garmin asks once it does say no. When the
+requests were made is kept in a file, so a restart doesn't start the count over.
+
+Addresses, the longest span of each and the names of the values are from the
+specification on Garmin's documentation page
+(developer.garmin.com/gc-developer-program/personal/swagger-docs).
 `uv run server/analyzer.py --garmin-shapes` prints the structure of what an
-account really returns — names and types, never a value — to check that against.
+account really returns — names and types, never a value — to check against it.
 """
 
 from __future__ import annotations
 
 import base64
 import datetime
+import email.utils
 import hashlib
 import json
+import math
 import os
 import re
 import threading
 import time
 from collections.abc import Callable, Iterator
-from typing import Any
+from pathlib import Path
+from typing import Any, NamedTuple
 
 import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+
+import jsonstore
 
 API = "https://personal.connectapi.garmin.com"
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 KEY_ENV = "GARMIN_PERSONAL_API_KEY"
 KEY_PAGE = "connect.garmin.com/app/settings/personalApiToken"
 
-MAX_DAYS = 400  # the longest span one request may ask for
-CHUNK_DAYS = 28  # Garmin Connect's daily statistics come at most four weeks at a time
+MAX_DAYS = 186  # the longest span the app may ask for: nine requests, with the token
 A_DAY = datetime.timedelta(days=1)
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+# How often Garmin is asked, counted over every key this analyzer is given. The one figure anybody has
+# reported is a refusal after some 47 requests in a day; others got through hundreds. An ordinary day here
+# takes four to ten, a first fetch of four months seven.
+MOST_REQUESTS = 30
+WINDOW = 24 * 3600
+PACE = 1.0  # seconds between two requests
+# After a 429: at least this long, longer if Garmin says so, and this much when it doesn't say.
+SHORTEST_SILENCE = 3600
+SILENCE = 6 * 3600
+# When Garmin was asked in the last day, and until when it wants to be left alone. No key, no reading.
+STORE = Path(__file__).with_name("garmin-requests.json")
 
 router = APIRouter()
 # The token each key was last exchanged for, under the key's fingerprint: {fingerprint: (token, good until)}.
 _tokens: dict[str, tuple[str, float]] = {}
 _tokens_lock = threading.Lock()
+_turn = threading.Lock()  # held while waiting for the pace, so that two devices asking at once take turns
 
 
 class ReadingsRequest(BaseModel):
@@ -72,11 +95,93 @@ class GarminRefusal(Exception):
 
 
 def http_client() -> httpx.Client:
-    return httpx.Client(timeout=30)
+    return httpx.Client(timeout=60)
 
 
 def base_url() -> str:
     return (os.environ.get("GARMIN_PERSONAL_API_BASE_URL", "").strip() or API).rstrip("/")
+
+
+# --- how often Garmin is asked -------------------------------------------------
+
+def asked_lately(store: dict, now: float) -> list[float]:
+    """The moments Garmin was asked in the last 24 hours, oldest first."""
+    asked = store.get("asked")
+    return sorted(at for at in asked if isinstance(at, (int, float)) and at > now - WINDOW) if isinstance(asked, list) else []
+
+
+def spoken(seconds: float) -> str:
+    """A wait in words: "about 40 minutes", "about 3 hours"."""
+    minutes = max(1, math.ceil(seconds / 60))
+    if minutes < 90:
+        return f"about {minutes} minute{'' if minutes == 1 else 's'}"
+    return f"about {math.ceil(minutes / 60)} hours"
+
+
+def make_sure_of_room(needed: int) -> None:
+    """Refuses, without asking Garmin anything, when `needed` more requests would be too many or it wants to be left alone."""
+    now = time.time()
+    store = jsonstore.read(STORE)
+    until = store.get("silent_until")
+    if isinstance(until, (int, float)) and until > now:
+        raise GarminRefusal(429, f"Garmin is limiting requests, so it is left alone for now. Try again in {spoken(until - now)}.")
+    asked = asked_lately(store, now)
+    over = len(asked) + needed - MOST_REQUESTS
+    if over > 0:
+        free = asked[min(over, len(asked)) - 1] + WINDOW if asked else now + WINDOW
+        raise GarminRefusal(429, f"Garmin was asked {len(asked)} times in the last 24 hours, and the analyzer stops at {MOST_REQUESTS} "
+                                 f"to stay clear of Garmin's limits. Try again in {spoken(free - now)}.")
+
+
+def count_request() -> None:
+    """Waits for the pace, then writes a request down — before it is made, so that none goes uncounted."""
+    with _turn:
+        asked = asked_lately(jsonstore.read(STORE), time.time())
+        if asked:
+            time.sleep(min(PACE, max(0.0, asked[-1] + PACE - time.time())))
+        with jsonstore.lock:
+            make_sure_of_room(1)
+            now = time.time()
+            store = jsonstore.read(STORE)
+            try:
+                jsonstore.write(STORE, {**store, "asked": [*asked_lately(store, now), now]})
+            except OSError as error:
+                raise GarminRefusal(500, f"The analyzer couldn't write down how often it asks Garmin ({type(error).__name__}), so it didn't ask.") from error
+
+
+def retry_after(answer: httpx.Response) -> float | None:
+    """How long Garmin wants to be left alone, in seconds, if it says: a number, or a date."""
+    said = answer.headers.get("retry-after", "").strip()
+    if said.isdigit():
+        return float(said)
+    try:
+        return email.utils.parsedate_to_datetime(said).timestamp() - time.time()
+    except (TypeError, ValueError):
+        return None
+
+
+def fall_silent(answer: httpx.Response) -> GarminRefusal:
+    """Garmin said "too many": nothing more is asked until the time it gives has passed."""
+    said = retry_after(answer)
+    wait = SILENCE if said is None else max(SHORTEST_SILENCE, said)
+    with jsonstore.lock:
+        try:
+            jsonstore.write(STORE, {**jsonstore.read(STORE), "silent_until": time.time() + wait})
+        except OSError:
+            pass  # then nothing can be counted either, and count_request refuses
+    return GarminRefusal(429, f"Garmin is limiting requests, so it is left alone for now. Try again in {spoken(wait)}.")
+
+
+def ask_garmin(client: httpx.Client, method: str, path: str, params: dict[str, str] | None, headers: dict[str, str]) -> httpx.Response:
+    """Every request to Garmin goes through here."""
+    count_request()
+    try:
+        answer = client.request(method, base_url() + path, params=params, headers=headers)
+    except httpx.HTTPError as error:
+        raise GarminRefusal(502, f"Garmin couldn't be reached ({type(error).__name__}).") from error
+    if answer.status_code == 429:
+        raise fall_silent(answer)
+    return answer
 
 
 # --- the key and its token ----------------------------------------------------
@@ -100,26 +205,23 @@ def scrubbed(text: str, key: str) -> str:
     return text.replace(key, "…")[:150] if key else text[:150]
 
 
-def obtain_token(client: httpx.Client, key: str, fresh: bool = False) -> str:
-    """The token for a key: the one in memory while it has ten minutes left, otherwise a new one."""
-    mark = fingerprint(key)
+def held_token(key: str) -> str | None:
+    """The token in memory for a key, while it has ten minutes left."""
     with _tokens_lock:
-        known = _tokens.get(mark)
-        if known and not fresh and known[1] - time.time() > 600:
-            return known[0]
-    try:
-        answer = client.post(base_url() + TOKEN_PATH, headers={"Accept": "*/*", "Authorization": f"ApiKey {key}"})
-    except httpx.HTTPError as error:
-        raise GarminRefusal(502, f"Garmin couldn't be reached ({type(error).__name__}).") from error
+        token, good_until = _tokens.get(fingerprint(key), ("", 0.0))
+    return token if good_until - time.time() > 600 else None
+
+
+def obtain_token(client: httpx.Client, key: str) -> str:
+    """Exchanges the key for a new token, good for a day."""
+    answer = ask_garmin(client, "POST", TOKEN_PATH, None, {"Accept": "*/*", "Authorization": f"ApiKey {key}"})
     if answer.status_code in (400, 401, 403):
         raise GarminRefusal(401, f"Garmin didn't accept the key. It may have expired: make a new one at {KEY_PAGE}.")
-    if answer.status_code == 429:
-        raise GarminRefusal(429, "Garmin is limiting requests right now; try again in an hour.")
     token = answer.text.strip().strip('"')
     if answer.status_code != 200 or not token:
         raise GarminRefusal(502, f"Garmin answered the key with {answer.status_code} ({scrubbed(answer.text, key)}).")
     with _tokens_lock:
-        _tokens[mark] = (token, token_expiry(token))
+        _tokens[fingerprint(key)] = (token, token_expiry(token))
     return token
 
 
@@ -129,21 +231,15 @@ class Session:
     def __init__(self, client: httpx.Client, key: str) -> None:
         self.client = client
         self.key = key
-        self.token = obtain_token(client, key)
+        self.token = held_token(key) or obtain_token(client, key)
 
     def get(self, path: str, params: dict[str, str] | None = None) -> Any:
         for attempt in (1, 2):
-            try:
-                answer = self.client.get(base_url() + path, params=params,
-                                         headers={"Accept": "application/json", "Authorization": f"Bearer {self.token}"})
-            except httpx.HTTPError as error:
-                raise GarminRefusal(502, f"Garmin couldn't be reached ({type(error).__name__}).") from error
-            if answer.status_code == 401 and attempt == 1:
-                self.token = obtain_token(self.client, self.key, fresh=True)
-                continue
-            break
-        if answer.status_code == 429:
-            raise GarminRefusal(429, "Garmin is limiting requests right now; try again in an hour.")
+            answer = ask_garmin(self.client, "GET", path, params,
+                                {"Accept": "application/json", "Authorization": f"Bearer {self.token}"})
+            if answer.status_code != 401 or attempt == 2:
+                break
+            self.token = obtain_token(self.client, self.key)
         if answer.status_code in (401, 403):
             raise GarminRefusal(401, f"Garmin turned the request away ({answer.status_code}). The key may have expired: make a new one at {KEY_PAGE}.")
         if answer.status_code in (204, 404):
@@ -158,46 +254,6 @@ class Session:
 
 # --- finding the values in an answer -------------------------------------------
 
-def day_of(item: dict) -> str | None:
-    """The calendar day a record is about."""
-    for name in ("calendarDate", "date", "summaryDate", "calendarDay"):
-        value = item.get(name)
-        if isinstance(value, str) and DATE.match(value):
-            return value[:10]
-    return None
-
-
-def day_records(payload: Any, depth: int = 0) -> Iterator[tuple[str, dict]]:
-    """Every record in an answer that says which day it is about, however the answer wraps them."""
-    if depth > 4:
-        return
-    if isinstance(payload, list):
-        for item in payload:
-            yield from day_records(item, depth + 1)
-    elif isinstance(payload, dict):
-        day = day_of(payload)
-        if day:
-            yield day, payload
-            return
-        for value in payload.values():
-            if isinstance(value, (dict, list)):
-                yield from day_records(value, depth + 1)
-
-
-def find(item: Any, name: str, depth: int = 0) -> Any:
-    """The value under `name`, in the record itself or in a record inside it (not inside lists: those are samples)."""
-    if not isinstance(item, dict) or depth > 3:
-        return None
-    if name in item and not isinstance(item[name], (dict, list)):
-        return item[name]
-    for value in item.values():
-        if isinstance(value, dict):
-            found = find(value, name, depth + 1)
-            if found is not None:
-                return found
-    return None
-
-
 def at(item: Any, *path: str) -> Any:
     for name in path:
         item = item.get(name) if isinstance(item, dict) else None
@@ -211,86 +267,72 @@ def number(value: Any, low: float, high: float) -> float | None:
     return value if low <= value <= high else None
 
 
-def first(item: dict, names: tuple[str, ...], low: float, high: float) -> float | None:
-    for name in names:
-        value = number(find(item, name), low, high)
-        if value is not None:
-            return value
-    return None
-
-
 def read_hrv(item: dict) -> dict:
-    status = find(item, "status")
-    return {
-        "hrv": first(item, ("lastNightAvg", "lastNightAverage", "avgOvernightHrv"), 5, 300),
-        "hrv_status": status.strip().lower()[:40] if isinstance(status, str) and status.strip() else None,
-    }
+    status = item.get("status")
+    known = isinstance(status, str) and status.strip().upper() not in ("", "NONE", "INVALID")
+    return {"hrv": number(item.get("lastNightAvg"), 5, 300), "hrv_status": status.strip().lower()[:40] if known else None}
 
 
 def read_sleep(item: dict) -> dict:
-    score = None
-    for path in (("sleepScores", "overall", "value"), ("dailySleepDTO", "sleepScores", "overall", "value"),
-                 ("overallSleepScore", "value"), ("sleepScore",), ("overallSleepScore",), ("overallScore",)):
-        score = number(at(item, *path), 0, 100)
-        if score is not None:
-            break
     return {
         # Garmin counts naps apart; a "night" of under an hour is one it failed to record.
-        "sleep_seconds": first(item, ("sleepTimeSeconds", "totalSleepSeconds", "sleepTimeInSeconds", "durationInSeconds"), 3600, 86_400),
-        "sleep_score": score,
+        "sleep_seconds": number(item.get("sleepTimeSeconds"), 3600, 86_400),
+        "sleep_score": number(at(item, "sleepScores", "overall", "value"), 0, 100),
     }
 
 
 def read_summary(item: dict) -> dict:
     return {
-        "resting_hr": first(item, ("restingHeartRate", "restingHeartRateInBeatsPerMinute", "restingHR"), 25, 150),
-        "stress": first(item, ("averageStressLevel", "overallStressLevel", "avgStressLevel"), 1, 100),
-        "battery_high": first(item, ("bodyBatteryHighestValue", "highestBodyBattery", "bodyBatteryHigh"), 0, 100),
-        "battery_low": first(item, ("bodyBatteryLowestValue", "lowestBodyBattery", "bodyBatteryLow"), 0, 100),
+        # On a day without a resting value Garmin puts the day's lowest here, and doesn't say which it is.
+        "resting_hr": number(at(item, "heartRate", "restingValue"), 25, 150),
+        "stress": number(at(item, "stress", "avgLevel"), 1, 100),
+        "battery_high": number(at(item, "bodyBattery", "maxValue"), 0, 100),
+        "battery_low": number(at(item, "bodyBattery", "minValue"), 0, 100),
     }
 
 
-def read_stress(item: dict) -> dict:
-    return {"stress": first(item, ("overallStressLevel", "averageStressLevel", "avgStressLevel"), 1, 100)}
+class Kind(NamedTuple):
+    """One of the things Garmin is asked for."""
+
+    name: str
+    most_days: int  # in one request
+    address: Callable[[str, str], tuple[str, dict[str, str] | None]]
+    inside: str | None  # where in the answer the list of days is; None when the answer is the list
+    read: Callable[[dict], dict]
 
 
-def read_battery(item: dict) -> dict:
-    found = read_summary(item)
-    levels: list[float] = []
-    samples = item.get("bodyBatteryValuesArray")
-    if isinstance(samples, list):
-        # Each sample is a row with its time first; the level is the first number after it.
-        for sample in samples:
-            if isinstance(sample, list):
-                level = next((value for value in sample[1:] if isinstance(value, (int, float)) and not isinstance(value, bool)), None)
-                if number(level, 0, 100) is not None:
-                    levels.append(level)
-    return {
-        "battery_high": found["battery_high"] if found["battery_high"] is not None else (max(levels) if levels else None),
-        "battery_low": found["battery_low"] if found["battery_low"] is not None else (min(levels) if levels else None),
-    }
-
-
-def iso(day: datetime.date) -> str:
-    return day.isoformat()
-
-
-# What is asked, in this order; where two answers both hold a value, the first one read is kept.
-KINDS: tuple[tuple[str, Callable[[str, str], tuple[str, dict[str, str] | None]], Callable[[dict], dict]], ...] = (
-    ("hrv", lambda start, end: (f"/hrv-service/hrv/daily/{start}/{end}", None), read_hrv),
-    ("sleep", lambda start, end: ("/sleep-service/sleep/dailySleepSummariesByDate", {"startDate": start, "endDate": end}), read_sleep),
-    ("summary", lambda start, end: ("/usersummary-service/v2/dailysummaries", {"startDate": start, "endDate": end}), read_summary),
-    ("stress", lambda start, end: (f"/usersummary-service/stats/stress/daily/{start}/{end}", None), read_stress),
-    ("battery", lambda start, end: ("/wellness-service/wellness/bodyBattery/reports/daily", {"startDate": start, "endDate": end}), read_battery),
+# Three requests cover everything: the daily summary holds stress and Body Battery too, which have addresses
+# of their own that needn't be asked. Garmin allows a month of sleep at a time and a year of summaries; it names
+# no longest span for HRV (others have asked for a year).
+KINDS = (
+    Kind("hrv", MAX_DAYS, lambda start, end: (f"/hrv-service/hrv/daily/{start}/{end}", None), "hrvSummaries", read_hrv),
+    Kind("sleep", 31, lambda start, end: ("/sleep-service/sleep/dailySleepSummariesByDate", {"startDate": start, "endDate": end}), None, read_sleep),
+    Kind("summary", MAX_DAYS, lambda start, end: ("/usersummary-service/v2/dailysummaries", {"startDate": start, "endDate": end}), "data", read_summary),
 )
 FIELDS = ("hrv", "hrv_status", "sleep_seconds", "sleep_score", "resting_hr", "stress", "battery_high", "battery_low")
 
 
-def chunks(start: datetime.date, end: datetime.date) -> Iterator[tuple[datetime.date, datetime.date]]:
+def day_records(kind: Kind, payload: Any) -> list[tuple[str, dict]]:
+    """The answer's records, each with the day it is about."""
+    if payload is None:
+        return []
+    items = payload if kind.inside is None else at(payload, kind.inside)
+    if not isinstance(items, list):
+        raise GarminRefusal(502, "Garmin's answer isn't in the form it documents.")
+    return [(item["calendarDate"][:10], item) for item in items
+            if isinstance(item, dict) and isinstance(item.get("calendarDate"), str) and DATE.match(item["calendarDate"])]
+
+
+def spans(kind: Kind, start: datetime.date, end: datetime.date) -> Iterator[tuple[str, str]]:
     while start <= end:
-        last = min(end, start + (CHUNK_DAYS - 1) * A_DAY)
-        yield start, last
+        last = min(end, start + (kind.most_days - 1) * A_DAY)
+        yield start.isoformat(), last.isoformat()
         start = last + A_DAY
+
+
+def requests_for(key: str, start: datetime.date, end: datetime.date) -> int:
+    """How many requests reading these days takes."""
+    return sum(1 for kind in KINDS for _ in spans(kind, start, end)) + (0 if held_token(key) else 1)
 
 
 def read_days(session: Session, start: datetime.date, end: datetime.date) -> tuple[list[dict], list[str]]:
@@ -298,26 +340,31 @@ def read_days(session: Session, start: datetime.date, end: datetime.date) -> tup
     days: dict[str, dict] = {}
     problems: list[str] = []
     refusal: GarminRefusal | None = None
-    for kind, address, read in KINDS:
+    for kind in KINDS:
+        found: dict[str, dict] = {}
+        hopeless = False
         try:
-            for chunk_start, chunk_end in chunks(start, end):
-                path, params = address(iso(chunk_start), iso(chunk_end))
-                for day, item in day_records(session.get(path, params)):
-                    if not iso(start) <= day <= iso(end):
-                        continue
-                    record = days.setdefault(day, {})
-                    for name, value in read(item).items():
-                        if value is not None and record.get(name) is None:
-                            record[name] = value
+            for span in spans(kind, start, end):
+                for day, item in day_records(kind, session.get(*kind.address(*span))):
+                    values = kind.read(item)
+                    held = found.get(day)
+                    # A day can have more than one sleep, a nap being one: the longest is the night.
+                    if held is None or (values.get("sleep_seconds") or 0) > (held.get("sleep_seconds") or 0):
+                        found[day] = values
         except GarminRefusal as error:
             refusal = refusal or error
-            problems.append(f"{kind}: {error.message}")
-            if error.status in (401, 429):
-                break  # the rest would be turned away the same way
-    if not days and refusal:
+            problems.append(f"{kind.name}: {error.message}")
+            hopeless = error.status in (401, 429)  # the rest would be turned away the same way
+        for day, values in found.items():
+            if start.isoformat() <= day <= end.isoformat():
+                days.setdefault(day, {}).update(values)
+        if hopeless:
+            break
+    read = [{"date": day, **{name: values.get(name) for name in FIELDS}} for day, values in sorted(days.items())
+            if any(value is not None for value in values.values())]
+    if not read and refusal:
         raise refusal
-    found = [{"date": day, **{name: record.get(name) for name in FIELDS}} for day, record in sorted(days.items()) if record]
-    return found, problems
+    return read, problems
 
 
 def own_key(request_key: str | None) -> str:
@@ -336,11 +383,13 @@ def garmin_readings(request: ReadingsRequest) -> dict:
     if end < start or (end - start).days >= MAX_DAYS:
         raise HTTPException(422, f"Ask for between one day and {MAX_DAYS} days.")
     try:
+        make_sure_of_room(requests_for(key, start, end))  # all of it or none: half a fetch is a request wasted
         with http_client() as client:
             days, problems = read_days(Session(client, key), start, end)
     except GarminRefusal as error:
         raise HTTPException(error.status, error.message) from error
-    return {"days": days, "problems": problems}
+    used = len(asked_lately(jsonstore.read(STORE), time.time()))
+    return {"days": days, "problems": problems, "requests": {"used": used, "limit": MOST_REQUESTS}}
 
 
 # --- looking at what an account really returns ----------------------------------
@@ -363,18 +412,21 @@ def print_shapes(days: int = 7) -> None:
     start = end - (days - 1) * A_DAY
     with http_client() as client:
         try:
+            make_sure_of_room(requests_for(key, start, end))
             session = Session(client, key)
         except GarminRefusal as error:
             raise SystemExit(error.message) from error
-        for kind, address, read in KINDS:
-            path, params = address(iso(start), iso(end))
-            print(f"\n== {kind}: GET {path}")
+        for kind in KINDS:
+            path, params = kind.address(start.isoformat(), end.isoformat())
+            print(f"\n== {kind.name}: GET {path}")
             try:
                 payload = session.get(path, params)
+                print(json.dumps(shape(payload), indent=2))
+                records = day_records(kind, payload)
             except GarminRefusal as error:
                 print(f"   refused: {error.message}")
+                if error.status in (401, 429):
+                    break
                 continue
-            print(json.dumps(shape(payload), indent=2))
-            records = list(day_records(payload))
-            understood = sorted({name for _, item in records for name, value in read(item).items() if value is not None})
+            understood = sorted({name for _, item in records for name, value in kind.read(item).items() if value is not None})
             print(f"   days found: {len(records)}; values understood: {', '.join(understood) or 'none'}")

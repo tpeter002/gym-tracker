@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportBackup, parseBackup, restoreBackup } from '../../src/lib/backup';
 import { applyChanges, cloudView, readRemote, SETTINGS_KEY } from '../../src/lib/cloud/records';
 import {
-  dayFromIndex, dayId, dayIndex, fetchReadings, fetchSpan, FETCH_EVERY, FIRST_FETCH_DAYS, forgetReadings, KEEP_DAYS, mergeReadings,
+  dayFromIndex, dayId, dayIndex, fetchReadings, fetchSpan, FETCH_EVERY, FIRST_FETCH_DAYS, forgetReadings, garminRequests, KEEP_DAYS, lastNightIsIn, mergeReadings,
   OVERLAP_DAYS, readingsProblem, readReading, refreshReadings, refusedAt, RETRY_AFTER, usesReadings,
 } from '../../src/lib/readings';
 import { getState, replaceState } from '../../src/lib/store';
@@ -104,6 +104,14 @@ describe('which days are asked for', () => {
   it('is not thrown by a day from the future', () => {
     expect(fetchSpan([reading('2027-03-01')], NOW)).toEqual({ start: '2026-12-17', end: '2026-12-20' });
   });
+
+  it('reaches back to where an incomplete fetch began, but no further than a first fetch', () => {
+    const held = [reading('2026-12-20')];
+    expect(fetchSpan(held, NOW, '2026-10-01').start).toBe('2026-10-01');
+    expect(fetchSpan(held, NOW, '2026-01-01').start).toBe('2026-08-23');
+    expect(fetchSpan(held, NOW, '2026-12-19').start).toBe('2026-12-17');
+    expect(fetchSpan(held, NOW, 'nonsense').start).toBe('2026-12-17');
+  });
 });
 
 describe('fetching', () => {
@@ -123,6 +131,7 @@ describe('fetching', () => {
     replaceState({ ...emptyState(), settings: { ...defaultSettings(), garminKey: ' key-made-up ' } });
     readingsProblem.set(null);
     refusedAt.set(0);
+    garminRequests.set(null);
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -153,6 +162,26 @@ describe('fetching', () => {
     expect(getState().readings).toHaveLength(1);
   });
 
+  it('asks again for the days of a fetch that came back incomplete, until it is whole', async () => {
+    answer = () => json(200, { days: [sent('2026-12-20', { sleep_seconds: null, sleep_score: null })], problems: ['sleep: Garmin answered 500 (oops).'] });
+    await fetchReadings(NOW);
+    expect(getState().settings.readingsGapFrom).toBe('2026-08-23');
+    answer = () => json(200, { days: [sent('2026-12-20')], problems: [] });
+    await fetchReadings(NOW + 60_000);
+    expect(requests[1].body.start).toBe('2026-08-23'); // not just the last few days: the months of sleep are still missing
+    expect(getState().settings.readingsGapFrom).toBe('');
+    await fetchReadings(NOW + 120_000);
+    expect(requests[2].body.start).toBe('2026-12-17');
+  });
+
+  it('knows how often Garmin was asked, when the analyzer says', async () => {
+    await fetchReadings(NOW);
+    expect(garminRequests.get()).toBeNull(); // an analyzer from before it counted
+    answer = () => json(200, { days: [], problems: [], requests: { used: 7, limit: 30 } });
+    await fetchReadings(NOW);
+    expect(garminRequests.get()).toEqual({ used: 7, limit: 30 });
+  });
+
   it("passes on the analyzer's words when it refuses, and changes nothing", async () => {
     answer = () => json(401, { detail: "Garmin didn't accept the key." });
     expect(await fetchReadings(NOW)).toBe(false);
@@ -181,14 +210,16 @@ describe('fetching', () => {
     expect(getState().settings.readingsFetchedAt).toBe(0);
   });
 
-  it('happens by itself only when set up, and not again within three hours', async () => {
-    expect(FETCH_EVERY).toBe(3 * 3_600_000);
+  it('happens by itself only when set up', async () => {
     replaceState(emptyState()); // no key, never fetched: readings are not in use
     expect(usesReadings(getState())).toBe(false);
     await refreshReadings(NOW);
     expect(requests).toHaveLength(0);
+  });
 
-    replaceState({ ...emptyState(), settings: { ...defaultSettings(), garminKey: 'key-made-up' } });
+  it('happens by itself every four hours at most while last night is missing', async () => {
+    expect(FETCH_EVERY).toBe(4 * 3_600_000);
+    answer = () => json(200, { days: [sent('2026-12-19'), sent('2026-12-20', { sleep_seconds: null })], problems: [] });
     await refreshReadings(NOW);
     expect(requests).toHaveLength(1);
     await refreshReadings(NOW + FETCH_EVERY - 1);
@@ -199,7 +230,24 @@ describe('fetching', () => {
     expect(requests[1].body).toMatchObject({ start: '2026-12-17', end: '2026-12-20' });
   });
 
-  it('waits a quarter of an hour after a refusal before trying by itself again', async () => {
+  it('leaves Garmin alone until tomorrow once last night is in', async () => {
+    await refreshReadings(NOW);
+    expect(lastNightIsIn(getState().readings, NOW)).toBe(true);
+    await refreshReadings(NOW + FETCH_EVERY);
+    await refreshReadings(NOW + 3 * FETCH_EVERY); // nine in the evening
+    expect(requests).toHaveLength(1);
+    await refreshReadings(NOW + 24 * 3_600_000);
+    expect(requests).toHaveLength(2);
+  });
+
+  it('goes on by itself after an incomplete fetch, last night or not', async () => {
+    answer = () => json(200, { days: [sent('2026-12-20', { hrv: null })], problems: ['hrv: Garmin answered 500 (oops).'] });
+    await refreshReadings(NOW);
+    await refreshReadings(NOW + FETCH_EVERY);
+    expect(requests).toHaveLength(2);
+  });
+
+  it('waits an hour after a refusal before trying by itself again', async () => {
     answer = () => json(429, { detail: 'Garmin is limiting requests right now; try again in an hour.' });
     await refreshReadings(NOW);
     await refreshReadings(NOW + RETRY_AFTER - 1);
@@ -213,11 +261,12 @@ describe('fetching', () => {
   });
 
   it('forgets the key and every reading when asked to', () => {
-    replaceState({ ...emptyState(), readings: [reading('2026-12-20')], settings: { ...defaultSettings(), garminKey: 'key-made-up', readingsFetchedAt: NOW } });
+    replaceState({ ...emptyState(), readings: [reading('2026-12-20')], settings: { ...defaultSettings(), garminKey: 'key-made-up', readingsFetchedAt: NOW, readingsGapFrom: '2026-08-23' } });
     const state = structuredClone(getState());
     forgetReadings(state);
     expect(state.readings).toEqual([]);
     expect(state.settings.garminKey).toBe('');
+    expect(state.settings.readingsGapFrom).toBe('');
     expect(usesReadings(state)).toBe(false);
   });
 });
@@ -265,6 +314,7 @@ describe('where readings never go', () => {
     expect(everything).not.toContain('sleepSeconds');
     expect(JSON.parse(view.get(SETTINGS_KEY)!)).not.toHaveProperty('garminKey');
     expect(JSON.parse(view.get(SETTINGS_KEY)!)).not.toHaveProperty('readingsFetchedAt');
+    expect(JSON.parse(view.get(SETTINGS_KEY)!)).not.toHaveProperty('readingsGapFrom');
   });
 
   it("nor from one: settings that arrive from the account leave this browser's key alone and bring none", () => {

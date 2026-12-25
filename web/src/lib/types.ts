@@ -231,6 +231,8 @@ export interface Settings {
   garminKey: string;
   /** When the readings were last fetched in this browser; 0 when never. Stays here too. */
   readingsFetchedAt: number;
+  /** The first day of a fetch that came back incomplete, to be asked for again; empty when nothing is missing. Stays here too. */
+  readingsGapFrom: string;
   /** When a backup was last downloaded in this browser, or restored into it; 0 when never. Like the code above, it stays here. */
   lastBackupAt: number;
   /** The reminder to download one keeps quiet until then (see backup.ts). Stays in this browser too. */
@@ -269,6 +271,7 @@ export const defaultSettings = (): Settings => ({
   shareCode: '',
   garminKey: '',
   readingsFetchedAt: 0,
+  readingsGapFrom: '',
   lastBackupAt: 0,
   backupSnoozedUntil: 0,
 });
@@ -310,6 +313,7 @@ export function normalizeSettings(raw: unknown): Settings {
     shareCode: SHARE_CODE.test(text(stored.shareCode)) ? text(stored.shareCode) : '',
     garminKey: text(stored.garminKey),
     readingsFetchedAt: moment(stored.readingsFetchedAt),
+    readingsGapFrom: text(stored.readingsGapFrom),
     lastBackupAt: moment(stored.lastBackupAt),
     backupSnoozedUntil: moment(stored.backupSnoozedUntil),
   };

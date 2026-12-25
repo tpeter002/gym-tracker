@@ -128,11 +128,10 @@ Body → Recovery shows what a Garmin watch measured and says what it means for 
 with its source (the web README has the rules under "Recovery"; the analyzer's README has how the
 key is made). It reads with Garmin's own Personal API, through the analyzer.
 
-**Not checked against a real account yet.** Garmin publishes the API's addresses but not what its
-answers look like; `server/readings.py` looks for each value under the names Garmin Connect is known
-to use. The first thing to do with a real key is `uv run server/analyzer.py --garmin-shapes` and to
-compare what it prints with what the Recovery page shows. Also unknown until then: Garmin's request
-limits (a first fetch of four months is some twenty-five requests) and how far back it answers.
+**Not checked against a real account yet.** `server/readings.py` follows the specification on Garmin's
+documentation page; `uv run server/analyzer.py --garmin-shapes` shows whether a real account's
+answers do too. Garmin has request limits and publishes no figure, so the analyzer stops at 30 a day
+(its README has the reasoning). Whatever is added below has to fit under that.
 
 **Still open**
 

@@ -14,10 +14,14 @@ const DAY = 86_400_000;
 export const FIRST_FETCH_DAYS = 120;
 /** A night's numbers can arrive, or be corrected, a day or two late: these days are asked for again each time. */
 export const OVERLAP_DAYS = 3;
-/** The app fetches by itself when it comes to the front, but not more often than this. */
-export const FETCH_EVERY = 3 * 3_600_000;
+/**
+ * The app fetches by itself when it comes to the front, until last night's
+ * sleep is in — then not before tomorrow — and not more often than this.
+ * Garmin limits how often it may be asked; the analyzer has a ceiling as well.
+ */
+export const FETCH_EVERY = 4 * 3_600_000;
 /** After a refusal it waits this long before trying by itself again. */
-export const RETRY_AFTER = 15 * 60_000;
+export const RETRY_AFTER = 3_600_000;
 /** Readings older than this are let go of; nothing looks further back. */
 export const KEEP_DAYS = 400;
 
@@ -97,17 +101,35 @@ export function mergeReadings(state: AppState, found: readonly Reading[], now = 
   return changed;
 }
 
-/** Which days to ask for: everything recent the first time, afterwards from just before the newest day held. */
-export function fetchSpan(readings: readonly Reading[], now = Date.now()): { start: string; end: string } {
+/**
+ * Which days to ask for: everything recent the first time, afterwards from just
+ * before the newest day held — or from `gapFrom`, where a fetch that came back
+ * incomplete began.
+ */
+export function fetchSpan(readings: readonly Reading[], now = Date.now(), gapFrom = ''): { start: string; end: string } {
   const today = dayIndex(dayId(now));
   const earliest = today - (FIRST_FETCH_DAYS - 1);
   const newest = readings.reduce((latest, reading) => Math.max(latest, dayIndex(reading.id)), -Infinity);
-  const start = Number.isFinite(newest) ? Math.max(earliest, Math.min(today, newest) - OVERLAP_DAYS) : earliest;
+  const due = Number.isFinite(newest) ? Math.min(today, newest) - OVERLAP_DAYS : earliest;
+  const gap = dayIndex(gapFrom);
+  const start = Math.max(earliest, Number.isNaN(gap) ? due : Math.min(due, gap));
   return { start: dayFromIndex(start), end: dayFromIndex(today) };
 }
 
+/** Whether last night's sleep has arrived: a watch sends it in the morning, and nothing more is due that day. */
+export const lastNightIsIn = (readings: readonly Reading[], now = Date.now()): boolean =>
+  readings.some((reading) => reading.id === dayId(now) && reading.sleepSeconds !== null);
+
 const detail = (body: Record<string, unknown> | null, fallback: string) =>
   (typeof body?.detail === 'string' && body.detail ? body.detail : fallback);
+
+/** How many times the analyzer has asked Garmin in the last 24 hours, and where it stops; null until a fetch has said. */
+export const garminRequests = signal<{ used: number; limit: number } | null>(null);
+
+const readRequests = (raw: unknown) => {
+  const { used, limit } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  return typeof used === 'number' && typeof limit === 'number' ? { used, limit } : null;
+};
 
 /** When a fetch was last refused (a bad key, Garmin limiting requests); 0 once one has gone through. */
 export const refusedAt = signal(0);
@@ -123,7 +145,8 @@ export async function fetchReadings(now = Date.now(), quiet = false): Promise<bo
   fetching.set(true);
   try {
     const key = settings.garminKey.trim();
-    const answer = await postToAnalyzer('garmin/readings', { ...fetchSpan(readings, now), ...(key ? { api_key: key } : {}) });
+    const span = fetchSpan(readings, now, settings.readingsGapFrom);
+    const answer = await postToAnalyzer('garmin/readings', { ...span, ...(key ? { api_key: key } : {}) });
     if (!answer) {
       if (!quiet) readingsProblem.set(hasAnalyzer(settings.analyzerURL)
         ? "Couldn't reach the analyzer, which is what asks Garmin. The readings are fetched when it is in reach again."
@@ -140,7 +163,10 @@ export async function fetchReadings(now = Date.now(), quiet = false): Promise<bo
     update((draft) => {
       mergeReadings(draft, found, now);
       draft.settings.readingsFetchedAt = now;
+      // What is missing now is asked for again next time, however many days have come since.
+      draft.settings.readingsGapFrom = problems.length > 0 ? span.start : '';
     });
+    garminRequests.set(readRequests(answer.body.requests));
     refusedAt.set(0);
     readingsProblem.set(problems.length > 0 ? `Garmin didn't send everything (${problems.join('; ')}).` : null);
     return true;
@@ -157,6 +183,7 @@ export const usesReadings = (state: AppState): boolean =>
 export async function refreshReadings(now = Date.now()): Promise<void> {
   const state = getState();
   if (!usesReadings(state) || !hasAnalyzer(state.settings.analyzerURL)) return;
+  if (lastNightIsIn(state.readings, now) && !state.settings.readingsGapFrom) return;
   if (now - state.settings.readingsFetchedAt < FETCH_EVERY || now - refusedAt.get() < RETRY_AFTER) return;
   await fetchReadings(now, true);
 }
@@ -166,4 +193,5 @@ export function forgetReadings(state: AppState): void {
   state.readings = [];
   state.settings.garminKey = '';
   state.settings.readingsFetchedAt = 0;
+  state.settings.readingsGapFrom = '';
 }

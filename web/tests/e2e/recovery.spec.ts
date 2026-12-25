@@ -25,6 +25,7 @@ test('readings are fetched with the key from Settings, and Recovery says what th
   expect(mock.requests[0].api_key).toBe('key-made-up');
   expect(mock.requests[0].start < mock.requests[0].end).toBe(true);
   await expect(settings(page)).toContainText('42 days');
+  await expect(settings(page)).toContainText('Garmin was asked 7 times in the last 24 hours; the analyzer stops at 30');
 
   await settings(page).getByRole('link', { name: 'Open Recovery' }).click();
   await expect(page.getByRole('heading', { name: 'Recovery', level: 1 })).toBeVisible();

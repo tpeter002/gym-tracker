@@ -14,7 +14,7 @@ describe('model settings', () => {
   it('start with the choice left to the analyzer', () => {
     expect(defaultSettings()).toEqual({
       unit: 'kg', effort: 'rpe', analyzerURL: '', modelProvider: '', models: NO_KEYS, apiKeys: NO_KEYS,
-      autoExport: { strava: false, garmin: false }, restSeconds: 120, restSound: true, rankStandards: '', shareCode: '', garminKey: '', readingsFetchedAt: 0,
+      autoExport: { strava: false, garmin: false }, restSeconds: 120, restSound: true, rankStandards: '', shareCode: '', garminKey: '', readingsFetchedAt: 0, readingsGapFrom: '',
       lastBackupAt: 0, backupSnoozedUntil: 0,
     });
     expect(modelChoice(defaultSettings())).toBeNull();
@@ -39,7 +39,7 @@ describe('model settings', () => {
       models: { anthropic: 'claude-haiku-5-5', zai: '', openrouter: 'qwen/qwen3.8-flash', gemini: 'gemini-3.5-flash-lite' },
       apiKeys: { anthropic: '', zai: 'zai-key', openrouter: 'sk-or-key', gemini: '' },
       autoExport: { strava: true, garmin: false }, restSeconds: 90, restSound: false, rankStandards: 'women', shareCode: 'a1b2c3d4e5f6a7b8c9d0e1f2',
-      garminKey: 'garmin-key', readingsFetchedAt: 1_795_500_000_000,
+      garminKey: 'garmin-key', readingsFetchedAt: 1_795_500_000_000, readingsGapFrom: '2026-08-23',
       lastBackupAt: 1_795_000_000_000, backupSnoozedUntil: 1_795_600_000_000,
     };
     expect(normalizeSettings(settings)).toEqual(settings);

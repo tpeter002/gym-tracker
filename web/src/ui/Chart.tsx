@@ -32,14 +32,16 @@ interface Props {
   points: ChartPoint[];
   /** What the line shows, for screen readers: "Body weight". */
   label: string;
-  unit: string;
+  unit?: string;
+  /** How a value is written, where a number and its unit won't do: a time of day. */
+  format?: (value: number) => string;
 }
 
 /**
  * One series over time. Pointing anywhere (or the arrow keys) reads off the
  * nearest point; every value is also in the list below the chart.
  */
-export function LineChart({ points, label, unit }: Props) {
+export function LineChart({ points, label, unit = '', format }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState<number | null>(null);
@@ -78,7 +80,7 @@ export function LineChart({ points, label, unit }: Props) {
   const shown = active !== null && active < points.length ? points[active] : null;
   const first = points[0];
   const last = points[points.length - 1];
-  const reading = (point: ChartPoint) => `${fmtNumber(point.value, 1)} ${unit}${point.note ? ` ${point.note}` : ''}`;
+  const reading = (point: ChartPoint) => `${format ? format(point.value) : `${fmtNumber(point.value, 1)} ${unit}`}${point.note ? ` ${point.note}` : ''}`;
 
   return (
     <div
@@ -100,7 +102,7 @@ export function LineChart({ points, label, unit }: Props) {
           <g key={tick}>
             <line className="grid" x1={MARGIN.left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)} />
             <text className="tick" x={MARGIN.left - 8} y={y(tick)} textAnchor="end" dominantBaseline="central">
-              {fmtNumber(tick, 1)}
+              {format ? format(tick) : fmtNumber(tick, 1)}
             </text>
           </g>
         ))}

@@ -1,94 +1,21 @@
 import { measure } from './bests';
-import { dayFromIndex, dayId, dayIndex, dayTime } from './readings';
+import { dayFromIndex, dayIndex, dayOf, dayTime } from './days';
+import { carriesBodyWeight } from './exercises';
+import { compare, deviation, mean, median, MIN_PER_SIDE } from './numbers';
+import type { Comparison } from './numbers';
+import { byTone, watched } from './sources';
+import type { SourceId, Statement } from './sources';
 import type { Reading, Workout } from './types';
 import { fmtCount, fmtDate, fmtNumber } from './units';
 import { weightEach } from './workouts';
 
 // What the watch's readings mean for lifting: where sleep, overnight HRV and
 // resting heart rate stand against the person's own usual, and what in their
-// own log went together with them.
-//
-// The rule for everything said here: it rests on published research, the
-// source is shown, and where the research is thin, mixed or about other
-// people than lifters, that is said too. What the research does not support
-// is not said at all — that a normal HRV means "ready to lift heavy", that
-// training by HRV builds more strength, or that Body Battery and stress are a
-// second opinion (they are Garmin's summaries of the same heart signal).
-
-export const SOURCES = {
-  plews2013: {
-    cite: 'Plews et al. 2013, Sports Medicine — Training adaptation and heart rate variability in elite endurance athletes',
-    url: 'https://doi.org/10.1007/s40279-013-0071-8',
-  },
-  plews2014: {
-    cite: 'Plews et al. 2014, Int J Sports Physiol Perform — Monitoring training with heart-rate variability: how much compliance is needed for valid assessment?',
-    url: 'https://doi.org/10.1123/ijspp.2013-0455',
-  },
-  buchheit2014: {
-    cite: 'Buchheit 2014, Frontiers in Physiology — Monitoring training status with HR measures: do all roads lead to Rome?',
-    url: 'https://doi.org/10.3389/fphys.2014.00073',
-  },
-  flatt2017: {
-    cite: 'Flatt et al. 2017, J Sports Med Phys Fitness — Interpreting daily heart rate variability changes in collegiate female soccer players (10 players)',
-    url: 'https://doi.org/10.23736/s0022-4707.16.06322-2',
-  },
-  flatt2019: {
-    cite: 'Flatt et al. 2019, Sports — Heart rate variability, neuromuscular and perceptual recovery following resistance training (10 trained men)',
-    url: 'https://doi.org/10.3390/sports7100225',
-  },
-  marasingha2022: {
-    cite: 'Marasingha-Arachchige et al. 2022, J Sport Health Sci — Factors that affect heart rate variability following acute resistance exercise (26 studies)',
-    url: 'https://doi.org/10.1016/j.jshs.2020.11.008',
-  },
-  manresa2021: {
-    cite: 'Manresa-Rocamora et al. 2021, Int J Environ Res Public Health — Heart rate variability-guided training (8 trials, endurance)',
-    url: 'https://doi.org/10.3390/ijerph181910299',
-  },
-  deOliveira2019: {
-    cite: 'De Oliveira et al. 2019, Eur J Sport Sci — Individualized resistance training prescription with heart rate variability (20 untrained men)',
-    url: 'https://doi.org/10.1080/17461391.2019.1572227',
-  },
-  knowles2018: {
-    cite: 'Knowles et al. 2018, J Sci Med Sport — Inadequate sleep and muscle strength: implications for resistance training (17 studies)',
-    url: 'https://doi.org/10.1016/j.jsams.2018.01.012',
-  },
-  craven2022: {
-    cite: 'Craven et al. 2022, Sports Medicine — Effects of acute sleep loss on physical performance (69 publications)',
-    url: 'https://doi.org/10.1007/s40279-022-01706-y',
-  },
-  radin2020: {
-    cite: 'Radin et al. 2020, Lancet Digital Health — Wearable device data and surveillance of influenza-like illness (47,249 people)',
-    url: 'https://doi.org/10.1016/S2589-7500(19)30222-5',
-  },
-  quer2020: {
-    cite: 'Quer et al. 2020, PLOS ONE — Inter- and intraindividual variability in daily resting heart rate (92,457 people)',
-    url: 'https://doi.org/10.1371/journal.pone.0227709',
-  },
-  pietila2018: {
-    cite: 'Pietilä et al. 2018, JMIR Mental Health — Acute effect of alcohol intake on cardiovascular autonomic regulation during sleep (4,098 people)',
-    url: 'https://doi.org/10.2196/mental.9519',
-  },
-  dial2025: {
-    cite: 'Dial et al. 2025, Physiological Reports — Validation of nocturnal resting heart rate and heart rate variability in consumer wearables (536 nights)',
-    url: 'https://doi.org/10.14814/phy2.70527',
-  },
-  firstbeat2014: {
-    cite: 'Firstbeat Technologies 2014 — Stress and recovery analysis method based on 24-hour heart rate variability (white paper)',
-    url: 'https://www.firstbeat.com/wp-content/uploads/2015/10/Stress-and-recovery_white-paper_20145.pdf',
-  },
-  garminHrv: {
-    cite: "Garmin — HRV status, in the watch's manual",
-    url: 'https://www8.garmin.com/manuals/webhelp/GUID-9D99A9D4-467A-4F1A-A0EA-023184FEA3DD/EN-US/GUID-9282196F-D969-404D-B678-F48A13D8D0CB.html',
-  },
-  daza2018: {
-    cite: 'Daza 2018, Methods of Information in Medicine — Causal analysis of self-tracked time series data',
-    url: 'https://doi.org/10.3414/ME16-02-0044',
-  },
-} as const;
-export type SourceId = keyof typeof SOURCES;
-
-/** "Plews et al. 2013" — a source's name short enough for a line of links. */
-export const shortCite = (id: SourceId): string => SOURCES[id].cite.split(/,| — /)[0];
+// own log went together with them. sources.ts has the rule for what may be
+// said; what is not said here for want of support is that a normal HRV means
+// "ready to lift heavy", that training by HRV builds more strength, or that
+// Body Battery and stress are a second opinion (they are Garmin's summaries of
+// the same heart signal).
 
 // --- the rules, in one place ------------------------------------------------------
 
@@ -114,59 +41,13 @@ export const RESTING_MIN_SD = 1.5;
 export const RESTING_SUSTAINED = 2;
 /** A night under this is a short one. The app's own line; the studies do not share one. */
 export const SHORT_NIGHT = 6 * 3600;
+/** How much the hour of falling asleep moves is taken over a week, as in the study it is read by, from at least this many nights. */
+export const REGULARITY_MIN_NIGHTS = 5;
+/** The study's most regular sleepers, and its least: the standard deviation of that hour, in minutes (Huang 2020). */
+export const REGULAR_MINUTES = 30;
+export const IRREGULAR_MINUTES = 90;
 /** A reading older than this many days says nothing about today. */
 export const STALE_DAYS = 3;
-/** A comparison of one's own days needs this many on each side (single-case standards ask for five). */
-export const MIN_PER_SIDE = 5;
-
-// --- small statistics ---------------------------------------------------------------
-
-const mean = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-
-function deviation(values: readonly number[]): number {
-  if (values.length < 2) return 0;
-  const centre = mean(values);
-  return Math.sqrt(values.reduce((sum, value) => sum + (value - centre) ** 2, 0) / (values.length - 1));
-}
-
-function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
-// Student's t for a two-sided 95% interval, by degrees of freedom 1…30.
-const T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131,
-  2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042];
-const t95 = (freedom: number) => (freedom <= 30 ? T95[Math.max(1, Math.floor(freedom)) - 1] : freedom <= 60 ? 2.021 : 1.98);
-
-export interface Comparison {
-  first: { count: number; mean: number };
-  second: { count: number; mean: number };
-  /** The first side's mean minus the second's. */
-  difference: number;
-  /** Half the width of the 95% interval around that difference. */
-  margin: number;
-  /** Whether the interval leaves zero out: more of a difference than chance alone produces. */
-  clear: boolean;
-}
-
-/** Two sets of one person's days against each other (Welch's interval); null when either side is too small to say anything. */
-export function compare(first: readonly number[], second: readonly number[]): Comparison | null {
-  if (first.length < MIN_PER_SIDE || second.length < MIN_PER_SIDE) return null;
-  const [a, b] = [deviation(first) ** 2 / first.length, deviation(second) ** 2 / second.length];
-  const difference = mean(first) - mean(second);
-  const error = Math.sqrt(a + b);
-  const freedom = error > 0 ? (a + b) ** 2 / (a ** 2 / (first.length - 1) + b ** 2 / (second.length - 1)) : first.length + second.length - 2;
-  const margin = t95(freedom) * error;
-  return {
-    first: { count: first.length, mean: mean(first) },
-    second: { count: second.length, mean: mean(second) },
-    difference,
-    margin,
-    clear: Math.abs(difference) > margin + 1e-12,
-  };
-}
 
 // --- where each reading stands --------------------------------------------------------
 
@@ -292,6 +173,24 @@ export function sleepStanding(readings: readonly Reading[], day: number): SleepS
   };
 }
 
+export interface RegularityStanding {
+  nights: number;
+  /** When the nights began and ended on average, in minutes from midnight. */
+  asleep: number;
+  awake: number;
+  /** The standard deviation of when they began, in minutes. */
+  spread: number;
+}
+
+/** How regular the last week's nights were; null when too few have their hours. */
+export function regularityStanding(readings: readonly Reading[], day: number): RegularityStanding | null {
+  const days = byDay(readings);
+  const starts = valuesOver(days, day, HRV_WEEK, (reading) => reading.sleepStart);
+  const ends = valuesOver(days, day, HRV_WEEK, (reading) => reading.sleepEnd);
+  if (starts.length < REGULARITY_MIN_NIGHTS || ends.length < REGULARITY_MIN_NIGHTS) return null;
+  return { nights: starts.length, asleep: mean(starts), awake: mean(ends), spread: deviation(starts) };
+}
+
 // --- saying it ------------------------------------------------------------------------
 
 /** "7 h 05 min". */
@@ -300,21 +199,18 @@ export function fmtSleep(seconds: number): string {
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
 }
 
+/** Minutes from midnight as the clock shows them: −50 is "23:10". */
+export function fmtTimeOfDay(minutes: number): string {
+  const total = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
 const ms = (value: number) => `${fmtNumber(value, 0)} ms`;
 const beats = (value: number) => fmtNumber(value, 0);
 
-export interface Statement {
-  id: 'stale' | 'sleep' | 'hrv' | 'resting';
-  /** watch: outside the person's usual. ok: within it. info: nothing can be said yet. */
-  tone: 'ok' | 'watch' | 'info';
-  title: string;
-  text: string;
-  /** thin: small studies, other athletes than lifters, or a convention rather than a finding. */
-  evidence: 'solid' | 'thin';
-  sources: SourceId[];
-}
+export type RecoveryStatement = Statement<'stale' | 'sleep' | 'hrv' | 'resting' | 'regularity'>;
 
-function sleepStatement(sleep: SleepStanding): Statement {
+function sleepStatement(sleep: SleepStanding): RecoveryStatement {
   const night = fmtSleep(sleep.last);
   const week = sleep.nights > 1 ? ` The last ${sleep.nights} nights average ${fmtSleep(sleep.week)}.` : '';
   if (sleep.shortRunning >= 2 || sleep.short >= 3) {
@@ -342,7 +238,7 @@ function sleepStatement(sleep: SleepStanding): Statement {
   };
 }
 
-function hrvStatement(hrv: HrvStanding | HrvShort): Statement {
+function hrvStatement(hrv: HrvStanding | HrvShort): RecoveryStatement {
   if (!('verdict' in hrv)) {
     const need = hrv.baselineNights < BASELINE_MIN_NIGHTS
       ? `${BASELINE_MIN_NIGHTS - hrv.baselineNights} more nights in the four weeks before this one (there are ${hrv.baselineNights})`
@@ -380,7 +276,7 @@ function hrvStatement(hrv: HrvStanding | HrvShort): Statement {
   };
 }
 
-function restingStatement(resting: RestingStanding): Statement {
+function restingStatement(resting: RestingStanding): RecoveryStatement {
   const usual = `your usual ${beats(resting.usual)} (it moves by about ${beats(resting.spread)} from day to day)`;
   if (resting.raisedDays >= RESTING_SUSTAINED) {
     return {
@@ -397,10 +293,26 @@ function restingStatement(resting: RestingStanding): Statement {
   };
 }
 
+function regularityStatement(nights: RegularityStanding): RecoveryStatement {
+  const moved = fmtNumber(nights.spread, 0);
+  const about = `Over the last ${nights.nights} nights you fell asleep around ${fmtTimeOfDay(nights.asleep)}, give or take ${moved} minutes. `;
+  const found = 'In 1,992 people followed for five years, those whose hour moved by more than 90 minutes had about twice the heart disease of those ' +
+    'within 30. In 60,977 others the regular sleepers were less likely to die in the years after, and regularity told more than the length of sleep did. ';
+  const limits = 'Both only watched people, mostly around sixty or older, and neither is about lifting.';
+  if (nights.spread > IRREGULAR_MINUTES) {
+    return { id: 'regularity', tone: 'watch', evidence: 'thin', sources: ['huang2020', 'windred2024'], title: 'Irregular bedtimes', text: about + found + limits };
+  }
+  return {
+    id: 'regularity', tone: 'ok', evidence: 'thin', sources: ['huang2020', 'windred2024'],
+    title: nights.spread <= REGULAR_MINUTES ? 'Regular bedtimes' : 'Fairly regular bedtimes',
+    text: about + found + limits,
+  };
+}
+
 /** What the newest readings say, most telling first. Empty without any reading. */
-export function statements(readings: readonly Reading[], now = Date.now()): Statement[] {
+export function statements(readings: readonly Reading[], now = Date.now()): RecoveryStatement[] {
   if (readings.length === 0) return [];
-  const today = dayIndex(dayId(now));
+  const today = dayOf(now);
   const newest = readings.reduce((latest, reading) => (reading.id > latest ? reading.id : latest), '');
   if (today - dayIndex(newest) >= STALE_DAYS) {
     return [{
@@ -409,22 +321,21 @@ export function statements(readings: readonly Reading[], now = Date.now()): Stat
       text: `The newest is from ${fmtDate(dayTime(newest))}. They are fetched whenever the app is opened within reach of the analyzer — and the watch has to have synced with Garmin Connect first.`,
     }];
   }
-  const found: Statement[] = [];
+  const found: RecoveryStatement[] = [];
   const sleep = sleepStanding(readings, today);
   if (sleep) found.push(sleepStatement(sleep));
   if (readings.some((reading) => reading.hrv !== null)) found.push(hrvStatement(hrvStanding(readings, today)));
   const resting = restingStanding(readings, today);
   if (resting) found.push(restingStatement(resting));
-  const order = { watch: 0, ok: 1, info: 2 };
-  return found.sort((a, b) => order[a.tone] - order[b.tone]);
+  const regularity = regularityStanding(readings, today);
+  if (regularity) found.push(regularityStatement(regularity));
+  return byTone(found);
 }
 
 /** One line for where there is room for no more: what is outside the usual, or that nothing is. */
 export function headline(found: readonly Statement[]): string | null {
   if (found.length === 0 || found[0].id === 'stale') return null;
-  const watch = found.filter((statement) => statement.tone === 'watch');
-  if (watch.length > 0) return watch.map((statement) => statement.title).join(' · ');
-  return found.some((statement) => statement.tone === 'ok') ? 'Nothing outside your usual range' : null;
+  return watched(found) ?? (found.some((statement) => statement.tone === 'ok') ? 'Nothing outside your usual range' : null);
 }
 
 // --- what went together in the person's own log ------------------------------------------
@@ -440,8 +351,27 @@ export interface SessionForm {
   workoutId: string;
   /** The day it was started on. */
   day: number;
+  startedAt: number;
   /** Its top sets against the same lifts' recent form: 0.02 is 2% above. */
   form: number;
+}
+
+/**
+ * Each lift's best set of a workout, by estimated one-rep max. Lifts done without
+ * weight have none, nor do those that carry body weight: a share of the added
+ * weight says nothing of the share of what was lifted.
+ */
+export function sessionBests(workout: Workout): Map<string, number> {
+  const bests = new Map<string, number>();
+  for (const entry of workout.entries) {
+    if (!entry.exerciseId || carriesBodyWeight(entry.exerciseName)) continue;
+    for (const set of entry.sets) {
+      if (!set.isDone || set.isWarmup) continue;
+      const best = measure(weightEach(entry, set), set).oneRepMax;
+      if (best > 0) bests.set(entry.exerciseId, Math.max(bests.get(entry.exerciseId) ?? 0, best));
+    }
+  }
+  return bests;
 }
 
 /**
@@ -456,17 +386,8 @@ export function sessionForms(workouts: readonly Workout[]): SessionForm[] {
   const forms: SessionForm[] = [];
   const finished = workouts.filter((workout) => workout.endedAt !== null).sort((a, b) => a.startedAt - b.startedAt);
   for (const workout of finished) {
-    const bests = new Map<string, number>();
-    for (const entry of workout.entries) {
-      if (!entry.exerciseId) continue;
-      for (const set of entry.sets) {
-        if (!set.isDone || set.isWarmup) continue;
-        const best = measure(weightEach(entry, set), set).oneRepMax;
-        if (best > 0) bests.set(entry.exerciseId, Math.max(bests.get(entry.exerciseId) ?? 0, best));
-      }
-    }
     const against: number[] = [];
-    for (const [exerciseId, best] of bests) {
+    for (const [exerciseId, best] of sessionBests(workout)) {
       const earlier = history.get(exerciseId) ?? [];
       const recent = earlier.filter((session) => session.time >= workout.startedAt - FORM_WITHIN_DAYS * 86_400_000).slice(-FORM_SESSIONS);
       if (recent.length >= 2) {
@@ -475,13 +396,13 @@ export function sessionForms(workouts: readonly Workout[]): SessionForm[] {
       }
       history.set(exerciseId, [...earlier, { time: workout.startedAt, best }]);
     }
-    if (against.length > 0) forms.push({ workoutId: workout.id, day: dayIndex(dayId(workout.startedAt)), form: mean(against) });
+    if (against.length > 0) forms.push({ workoutId: workout.id, startedAt: workout.startedAt, day: dayOf(workout.startedAt), form: mean(against) });
   }
   return forms;
 }
 
 export interface Pattern {
-  id: 'sleepAndLifts' | 'hrvAndLifts' | 'trainingAndHrv';
+  id: 'sleepAndLifts' | 'hrvAndLifts' | 'trainingAndHrv' | 'cardioAndLifts';
   title: string;
   text: string;
   /** clear: more than chance produces. unclear: within it. few: not enough days to compare. */
@@ -490,8 +411,9 @@ export interface Pattern {
 }
 
 const points = (fraction: number) => fmtNumber(Math.abs(fraction) * 100, 1);
-const against = (form: number) => (Math.abs(form) < 0.0005 ? 'level with' : `${points(form)}% ${form > 0 ? 'above' : 'below'}`);
-const verdict = (found: Comparison, unit: string) => (found.clear
+/** A form in words: "1.5% above" (one's recent form). */
+export const againstForm = (form: number) => (Math.abs(form) < 0.0005 ? 'level with' : `${points(form)}% ${form > 0 ? 'above' : 'below'}`);
+export const chanceVerdict = (found: Comparison, unit: string) => (found.clear
   ? `That gap of ${points(found.difference)} ${unit} is more than chance alone produces (give or take ${points(found.margin)}).`
   : `That gap of ${points(found.difference)} ${unit} is within what chance alone produces (give or take ${points(found.margin)}), so it says nothing either way yet.`);
 
@@ -528,8 +450,8 @@ export function patterns(readings: readonly Reading[], workouts: readonly Workou
   found.push(sleep.found ? {
     id: 'sleepAndLifts', title: 'Lifting after your shorter nights', state: sleep.found.clear ? 'clear' : 'unclear', sources: ['craven2022', 'daza2018'],
     text: `After nights under ${fmtSleep(sleep.middle)} — the shorter half of your nights before training, ${fmtCount(sleep.found.first.count, 'session')} — ` +
-      `your top sets ran ${against(sleep.found.first.mean)} your recent form; after the longer ones (${fmtCount(sleep.found.second.count, 'session')}), ` +
-      `${against(sleep.found.second.mean)} it. ${verdict(sleep.found, 'points')}`,
+      `your top sets ran ${againstForm(sleep.found.first.mean)} your recent form; after the longer ones (${fmtCount(sleep.found.second.count, 'session')}), ` +
+      `${againstForm(sleep.found.second.mean)} it. ${chanceVerdict(sleep.found, 'points')}`,
   } : {
     id: 'sleepAndLifts', title: 'Lifting after your shorter nights', state: 'few', sources: ['daza2018'],
     text: tooFew(sleep.sides, 'shorter', "the night's sleep"),
@@ -539,15 +461,15 @@ export function patterns(readings: readonly Reading[], workouts: readonly Workou
   found.push(hrv.found ? {
     id: 'hrvAndLifts', title: 'Lifting after your lower-HRV nights', state: hrv.found.clear ? 'clear' : 'unclear', sources: ['deOliveira2019', 'daza2018'],
     text: `After nights with HRV under ${ms(hrv.middle)} — the lower half, ${fmtCount(hrv.found.first.count, 'session')} — your top sets ran ` +
-      `${against(hrv.found.first.mean)} your recent form; after the higher ones (${fmtCount(hrv.found.second.count, 'session')}), ` +
-      `${against(hrv.found.second.mean)} it. ${verdict(hrv.found, 'points')} A trial that timed lifting by HRV found no gain in strength from it.`,
+      `${againstForm(hrv.found.first.mean)} your recent form; after the higher ones (${fmtCount(hrv.found.second.count, 'session')}), ` +
+      `${againstForm(hrv.found.second.mean)} it. ${chanceVerdict(hrv.found, 'points')} A trial that timed lifting by HRV found no gain in strength from it.`,
   } : {
     id: 'hrvAndLifts', title: 'Lifting after your lower-HRV nights', state: 'few', sources: ['daza2018'],
     text: tooFew(hrv.sides, 'lower-HRV', "the night's HRV"),
   });
 
   // The night that follows a day: its reading is filed under the day after.
-  const trained = new Set(workouts.filter((workout) => workout.endedAt !== null).map((workout) => dayIndex(dayId(workout.startedAt))));
+  const trained = new Set(workouts.filter((workout) => workout.endedAt !== null).map((workout) => dayOf(workout.startedAt)));
   const logSince = Math.min(...trained);
   const [after, rested]: number[][] = [[], []];
   for (const [day, reading] of days) {
@@ -556,10 +478,12 @@ export function patterns(readings: readonly Reading[], workouts: readonly Workou
   const nights = compare(after, rested);
   // The difference of two logarithms is a ratio: −0.06 is about 6% lower.
   const percent = (difference: number) => fmtNumber(Math.abs(Math.expm1(difference)) * 100, 0);
+  const nightsApart = (difference: number) =>
+    percent(difference) === '0' ? 'about the same as' : `${percent(difference)}% ${difference < 0 ? 'lower' : 'higher'} than`;
   found.push(nights ? {
     id: 'trainingAndHrv', title: 'The night after training', state: nights.clear ? 'clear' : 'unclear', sources: ['marasingha2022', 'flatt2019'],
-    text: `In the ${nights.first.count} nights after a day you trained, HRV averaged ${percent(nights.difference)}% ${nights.difference < 0 ? 'lower' : 'higher'} ` +
-      `than in the ${nights.second.count} after a rest day. ` + (nights.clear
+    text: `In the ${nights.first.count} nights after a day you trained, HRV averaged ${nightsApart(nights.difference)} ` +
+      `in the ${nights.second.count} after a rest day. ` + (nights.clear
       ? `That is more than chance alone produces (give or take ${percent(nights.margin)} points). `
       : `That is within what chance alone produces (give or take ${percent(nights.margin)} points). `) +
       'A dip right after hard lifting is the usual finding, bigger the more was done, and it is normally gone within a day.',

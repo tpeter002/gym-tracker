@@ -308,6 +308,8 @@ export function roughWeek(now = Date.now()): Record<string, unknown>[] {
       hrv_status: ago < 7 ? 'low' : 'balanced',
       sleep_seconds: ago < 2 ? 5 * 3600 + 600 : 7.5 * 3600,
       sleep_score: ago < 2 ? 52 : 81,
+      sleep_start: ago % 2 ? -50 : -20, // ten past eleven, twenty to twelve
+      sleep_end: 400,
       resting_hr: ago < 3 ? 58 : 49 + (ago % 3),
       stress: ago < 7 ? 46 : 28,
       battery_high: ago < 7 ? 61 : 92,
@@ -316,9 +318,28 @@ export function roughWeek(now = Date.now()): Record<string, unknown>[] {
   });
 }
 
+/** A month of made-up activities, as the analyzer sends them: a treadmill run every fourth day, one swim, and lifting the watch recorded too. */
+export function someCardio(now = Date.now()): Record<string, unknown>[] {
+  const at = (daysAgo: number, id: string, type: string, values: Record<string, unknown>) => {
+    const start = noonDaysAgo(now, daysAgo) - 4 * 3_600_000; // eight in the morning
+    const day = new Date(start);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return {
+      id, type, date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, started_at: start,
+      seconds: 1800, meters: 5000, average_hr: 142, moderate_minutes: 10, vigorous_minutes: 20, ...values,
+    };
+  };
+  return [
+    ...[25, 21, 17, 13, 9, 5, 1].map((daysAgo) => at(daysAgo, `run-${daysAgo}`, 'treadmill_running', {})),
+    at(3, 'swim', 'lap_swimming', { meters: 1500, average_hr: null, moderate_minutes: null, vigorous_minutes: null }),
+    at(2, 'lifting', 'strength_training', { meters: null }),
+  ];
+}
+
 /** Stands in for /garmin/readings, and for the /health that says whether the analyzer has a key. */
 export async function mockReadings(page: Page, days: Record<string, unknown>[] = roughWeek()): Promise<ReadingsMock> {
-  const mock: ReadingsMock = { answer: { status: 200, json: { days, problems: [], requests: { used: 7, limit: 30 } } }, ownKey: false, requests: [] };
+  const activities = someCardio();
+  const mock: ReadingsMock = { answer: { status: 200, json: { days, activities, activities_since: '2020-01-01', problems: [], requests: { used: 7, limit: 30 } } }, ownKey: false, requests: [] };
   await page.route('**/health', (route) => route.fulfill({ json: { ok: true, providers: [], garmin_key: mock.ownKey } }));
   await page.route('**/garmin/readings', (route) => {
     mock.requests.push(JSON.parse(route.request().postData() ?? '{}'));

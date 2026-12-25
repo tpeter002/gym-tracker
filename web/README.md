@@ -26,7 +26,8 @@ What it does that the iPhone app doesn't yet:
 - **Personal bests** celebrated as they happen — see [Personal bests](#personal-bests).
 - **A note when an exercise has stopped going up** — see [Standing still](#standing-still).
 - **A calendar** on the History tab — see [Calendar](#calendar).
-- **Recovery**: what a Garmin watch measured, and what it means for lifting — see [Recovery](#recovery).
+- **Analysis**: what the log and a Garmin watch add up to — sets per muscle, effort, stalled lifts, body
+  weight, recovery and cardio, each line with the study it rests on — see [Analysis](#analysis).
 - **Sharing from other apps** without a share extension — see
   [Sharing from Instagram, TikTok or YouTube](#sharing-from-instagram-tiktok-or-youtube).
 - **Choosing the model** that names a video's exercises, per browser — see [Saving videos](#saving-videos).
@@ -63,7 +64,7 @@ frames to the model service you chose and, only if you switch that on, finished 
 Garmin Connect. An API key entered under Settings → Video model is kept in the browser too; it is
 left out of backups and goes only to your analyzer, which uses it for that one request. The same
 holds for a Garmin key (Settings → Garmin readings), and what is fetched with it — sleep, HRV, resting
-heart rate — stays in this browser: it is in no backup and goes to no account.
+heart rate, runs, rides and swims — stays in this browser: it is in no backup and goes to no account.
 
 - **Settings → Download Backup** saves everything as one JSON file; **Restore Backup** loads it, replacing
   what is there. That is also how you move between browsers, devices or addresses.
@@ -219,25 +220,60 @@ own page, with the date of the last step up.
 - A step up is a session with a working set better than everything before that session: a higher
   estimated one-rep max, more weight, more reps without weight — or more reps than ever at a weight
   used before, which is how progress past twelve reps shows.
-- Irregular training doesn't trigger it: the six sessions have to stretch over at least four weeks
-  and all lie within the last twelve.
+- Irregular training doesn't trigger it: the sessions without a step up have to stretch over at least
+  four weeks, and the last six of them lie within the last twelve.
 - In a running workout the note goes away the moment a better set is ticked.
-- It only says what the log shows. What to change is not suggested: that would have to rest on
-  sources, like the rest of what [the ideas](../todo/ideas.md) say about advice.
+- The note leads to **Analysis → Stalled Lifts**, which shows what changed along with it — see
+  [Analysis](#analysis).
+
+## Analysis
+
+The **Analysis** tab reads the log and a Garmin watch's readings together and says what they mean, in
+six areas. Each has a line on the tab itself and a page behind it. One rule holds for all of them:
+**what the app says rests on published research**, with the source linked beside it, and is marked
+*thin evidence* where the studies are few, small or about other people than lifters. The sources are
+in one place, `src/lib/sources.ts`; each area's thresholds are at the top of its file in `src/lib`.
+
+Left out on purpose, because the research does not support them: injury risk worked out from training
+load, telling anyone to plan a light week, and a single score for "today's form". None of it is
+medical advice.
+
+- **Sets per Muscle** (`volume.ts`): working sets a week for each muscle, averaged over the last four
+  weeks and set against the four before. A set counts in full for the muscle the exercise is filed
+  under and half for those that help, which is the way of counting that fitted 67 studies best. *Which*
+  muscles help in which lift is this app's own list (`INDIRECT_RULES`), not a study's. Under five sets
+  is pointed out, and so is a fall of a third or more; core and forearms are shown but never pointed
+  out, because they work in nearly everything. Hip adductors count under Glutes & Hips. Exercises filed
+  under no muscle are listed, with a button for the one their name suggests.
+- **Effort** (`effort.ts`): how close to failure sets end. A set without an RPE counts as **8.5** — an
+  assumption, said to be one, and changeable on the page. A set to failure is never assumed: only what
+  was typed in as RPE 10 (0 RIR) counts.
+- **Stalled Lifts** (`plateaus.ts`): for each exercise that has [stood still](#standing-still), what
+  changed along with it — its sets and sessions, all the sets for the muscle, sets to failure, sleep,
+  HRV, body weight, cardio — since the last step up against as long a time before it (twelve weeks
+  at most). It is what went together, not what caused it, and is worded that way.
+- **Body Weight** (`bodyweight.ts`): weigh-ins, how fast they move, and the lifts beside them. Lifts are
+  compared by the median of their sessions' best sets, for exercises done at least twice in both
+  stretches. Pull-ups, dips and the like are left out: the log has only the weight added to the body.
+- **Recovery** — [below](#recovery).
+- **Cardio** (`cardio.ts`): runs, rides, swims, walks and rowing the watch recorded, against the WHO's
+  150 to 300 minutes a week (a vigorous minute counts as two); how many came within three hours of
+  lifting; and how the lifts went the day after. Strength training, yoga and climbing recorded by the
+  watch are not counted.
 
 ## Recovery
 
-**Body → Recovery** shows what a Garmin watch measured — sleep, overnight HRV, resting heart rate,
+**Analysis → Recovery** shows what a Garmin watch measured — sleep, overnight HRV, resting heart rate,
 stress, Body Battery — and says what it means for lifting. Setting it up is one key, under
 **Settings → Garmin readings** (how to make it is in
 [the analyzer's README](../server/README.md#reading-a-garmin-watchs-measurements)). The app then
 fetches by itself when it is opened within reach of the analyzer: the last four months the first
 time, the days around the newest one after that. Garmin limits how often it may be asked, so once
 last night's sleep has arrived it doesn't ask again until the next day, and until then every four
-hours at most; the analyzer has a ceiling of its own on top.
+hours at most; the analyzer has a ceiling of its own on top. A browser that already had readings when
+the app learned to read activities and bedtimes goes back over the four months once more.
 
-Everything it says rests on published research, with the source linked beside it, and says so where
-the research is thin (`src/lib/recovery.ts` has the rules and the sources in one place):
+The rules (`src/lib/recovery.ts`):
 
 - **Sleep.** A night under six hours is a short one. One costs at most a few percent of strength;
   two in a row, or three in a week, are said to add up, on compound lifts above all.
@@ -248,6 +284,9 @@ the research is thin (`src/lib/recovery.ts` has the rules and the sources in one
   team-sport athletes, not lifters.
 - **Resting heart rate** counts as raised when it has been two standard deviations above the same
   four weeks' mean for two days running — a deviation never taken as less than a beat and a half.
+- **Bedtimes** are read over seven nights, at least five of them measured: moving by half an hour or less
+  is regular, by an hour and a half or more irregular. That is about long-term health, from two
+  studies that only watched people, and is marked as thin; neither is about lifting.
 - **In your own log:** how your lifts went after your shorter nights and after your lower-HRV nights
   (each session's top sets against the same lifts' last three sessions), and what the night after a
   training day looked like next to the night after a rest day. Each comparison needs five days on
@@ -257,7 +296,7 @@ the research is thin (`src/lib/recovery.ts` has the rules and the sources in one
 What it deliberately does not say, because the research does not support it: that a normal HRV
 means the muscles are ready, that planning lifting by HRV builds more strength, or anything built on
 stress and Body Battery — they are Garmin's summaries of the same heart signal as HRV, shown but not
-interpreted. None of it is medical advice.
+interpreted.
 
 ## Plate calculator
 
@@ -305,7 +344,7 @@ lifters of your body weight manage:
   cardio and anything the library has no yardstick for stay unranked.
 
 It needs two things, both on the Ranks page: which standards to measure against (men's or women's;
-**Off** hides ranks everywhere) and a body weight — the latest weigh-in under Body is used, so the same
+**Off** hides ranks everywhere) and a body weight — the latest weigh-in under Analysis → Body Weight is used, so the same
 lift counts for more at a lower body weight. The overall rank is the average of your best push, pull
 and leg lift; a part of the body with nothing ranked counts as zero.
 
@@ -348,7 +387,7 @@ disk: a change that stops it restoring is a change that breaks their files. The 
 
 - `src/lib` — data and logic, no interface, one module per subject; `types.ts` describes what is
   stored, `store.ts` holds the state and `db.ts` writes it to IndexedDB. `readings.ts` fetches the
-  watch's readings and `recovery.ts` says what they mean.
+  watch's readings and activities; `analysis.ts` gathers what the areas of the Analysis tab say.
 - `src/lib/cloud` — accounts: `records.ts` (what of the state belongs in an account), `sync.ts` (keeping
   a device and an account in step), `session.ts` (who is signed in, and when to sync), `firebase.ts`
   (the only file that knows the service is Firebase). `src/screens/cloud` is the sign-in.

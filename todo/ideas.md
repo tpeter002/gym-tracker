@@ -82,8 +82,8 @@ Still open:
 - **Where it lives.** The idea was the home page; it was put on History because the Workout tab on
   a phone is already the list of routines and things to try, and History is where "what has been"
   is. Moving it is a matter of where the component is placed — the owner's call.
-- **The other charts:** volume per muscle group by week, the overall rank over time. (Body weight
-  has its chart on the Body tab.)
+- **The other chart:** the overall rank over time. (Sets per muscle by week and body weight have
+  theirs on the Analysis tab.)
 
 ## Ranks by body part — built
 
@@ -122,15 +122,15 @@ processor and graphics chip.
   the files add to what the browser stores for offline use, the camera needs the https address,
   and tests need recorded sequences of points rather than a camera.
 
-## Garmin: the watch's data — sleep, HRV and resting heart rate are built
+## Garmin: the watch's data — sleep, HRV, resting heart rate and cardio are built
 
-Body → Recovery shows what a Garmin watch measured and says what it means for lifting, each line
-with its source (the web README has the rules under "Recovery"; the analyzer's README has how the
-key is made). It reads with Garmin's own Personal API, through the analyzer.
+The Analysis tab shows what a Garmin watch measured and says what it means for lifting, each line
+with its source (the web README has the rules under "Analysis" and "Recovery"; the analyzer's README
+has how the key is made). It reads with Garmin's own Personal API, through the analyzer.
 
-**Not checked against a real account yet.** `server/readings.py` follows the specification on Garmin's
-documentation page; `uv run server/analyzer.py --garmin-shapes` shows whether a real account's
-answers do too. Garmin has request limits and publishes no figure, so the analyzer stops at 30 a day
+Sleep, HRV and resting heart rate have been read from a real account; **activities have not yet** —
+`uv run server/analyzer.py --garmin-shapes` shows whether a real account's answers follow the
+specification on Garmin's documentation page. Garmin has request limits and publishes no figure, so the analyzer stops at 30 a day
 (its README has the reasoning). Whatever is added below has to fit under that.
 
 **Still open**
@@ -140,15 +140,15 @@ answers do too. Garmin has request limits and publishes no figure, so the analyz
   hands out their FIT files. **The app does not record when a set was ticked** (the FIT file it
   sends to Garmin spreads the sets evenly over the workout); marking sets on a curve needs that
   moment, and past workouts will never have it — so recording it is worth doing before the rest.
-- *Everything else that was done,* on the History calendar: runs, rides and swims from the watch
-  next to the gym days.
+- *Runs, rides and swims on the History calendar,* next to the gym days. They are fetched and shown
+  under Analysis → Cardio, not on the calendar.
 - *Body weight* from Garmin Connect, if weigh-ins are kept there (the Personal API reads them).
 - *One activity or two.* If the watch records the session as well, sending the app's file leaves two
   activities in Garmin Connect. The other way round — writing the app's sets onto the watch's
   activity — exists only in the unofficial `garminconnect` library that sending already uses; the
   Personal API cannot write.
-- *The line on the Workout tab.* What is outside the usual range is said on the Body tab and on the
-  Recovery page; the place it would be seen before training is the Workout tab.
+- *The line on the Workout tab.* What is outside the usual range is said on the Analysis tab and its
+  pages; the place it would be seen before training is the Workout tab.
 - *More to compare in the log:* the night after leg days against other days, resting heart rate the
   morning after, training load by week against the week's HRV. Each needs more days than a few
   months give, and each more comparison makes a chance finding likelier.

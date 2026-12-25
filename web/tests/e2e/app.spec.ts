@@ -363,7 +363,7 @@ test('import a Strong export', async ({ page }) => {
 });
 
 test('log body weight', async ({ page }) => {
-  await page.goto('/#/body');
+  await page.goto('/#/analysis/weight');
   await expect(page.getByRole('heading', { name: 'No Weigh-ins Yet' })).toBeVisible();
   await page.getByRole('button', { name: 'Log Weight', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Log Weight' });
@@ -424,7 +424,7 @@ test('switch units and effort scale', async ({ page }) => {
   await expect(bench.getByLabel('Weight').first()).toHaveValue('90.72');
   await expect(bench.getByLabel('RPE').first()).toHaveValue('9');
 
-  await page.goto('/#/body');
+  await page.goto('/#/analysis/weight');
   await expect(main.locator('.hero')).toContainText(' kg');
 });
 
@@ -480,9 +480,9 @@ test('back returns to where you were', async ({ page }) => {
 });
 
 test('two tabs of the same browser stay in step', async ({ page, context }) => {
-  await page.goto('/#/body');
+  await page.goto('/#/analysis/weight');
   const other = await context.newPage();
-  await other.goto('/#/body');
+  await other.goto('/#/analysis/weight');
   await expect(other.getByRole('heading', { name: 'No Weigh-ins Yet' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Log weight', exact: true }).click();

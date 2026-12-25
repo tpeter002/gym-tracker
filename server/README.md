@@ -13,7 +13,7 @@ trust. What it does guard against is listed under [What it refuses](#what-it-ref
 - `analyzer.py` — the service itself: download, frames, the vision model.
 - `inbox.py` — links shared from other apps, waiting for the web version to collect them.
 - `connectors.py` — Strava and Garmin Connect.
-- `readings.py` — what a Garmin watch measured: sleep, HRV, resting heart rate.
+- `readings.py` — what a Garmin watch measured: sleep, HRV, resting heart rate, and runs, rides and swims.
 - `jsonstore.py` — the small JSON files the two above keep, written safely.
 - `stub_analyzer.py` — a stand-in with a canned answer, for testing the apps without a model.
 - `.env.example` — the settings, to copy to `.env`.
@@ -189,8 +189,10 @@ over the workout's duration.
 
 ## Reading a Garmin watch's measurements
 
-The web version's **Recovery** page (see [its README](../web/README.md#recovery)) shows sleep,
-overnight HRV, resting heart rate, stress and Body Battery. The app asks the analyzer for a span of
+The web version's **Analysis** tab (see [its README](../web/README.md#analysis)) uses sleep, overnight
+HRV, resting heart rate, stress, Body Battery, and the activities the watch recorded: their kind, start,
+length, distance, average heart rate and minutes of moderate and vigorous effort. An activity's name and
+place are not passed on. The app asks the analyzer for a span of
 days (`POST /garmin/readings`), and the analyzer asks Garmin — a web page cannot: Garmin does not
 answer pages on other sites.
 
@@ -214,8 +216,8 @@ lasts — up to a year), with no password involved, and that can only read.
 are limits and that they change). One user reported being refused after some 47 requests in a day,
 others made hundreds. The analyzer keeps well clear of that:
 
-- Three requests cover everything, plus one a day for the token. The first fetch, of four months, is
-  seven, because sleep comes a month at a time. The app fetches by itself once a day — every four
+- Four requests cover everything, plus one a day for the token. The first fetch, of four months, is
+  eight to ten, because sleep comes a month at a time and activities forty at a time. The app fetches by itself once a day — every four
   hours at most until last night's sleep has arrived.
 - It never makes more than **30 requests in any 24 hours**, whoever asks and with whichever key, and
   leaves a second between two. A fetch that wouldn't fit is not begun; the app says when there is
@@ -229,7 +231,7 @@ The count covers this analyzer only: another program using a key of the same acc
 
 The addresses, their longest spans and the names of the values are from the specification on
 [Garmin's documentation page](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/).
-To see what your account really returns, at the cost of four requests:
+To see what your account really returns, at the cost of five requests:
 
 ```sh
 uv run server/analyzer.py --garmin-shapes
@@ -257,8 +259,9 @@ What has been run against the real thing, and what has not:
 - **Run:** the download and frame steps on YouTube and Instagram; Gemini on its free tier, which named
   the exercises in a one-exercise Instagram reel and a five-exercise YouTube video (its Flash-Lite
   models named the reel wrongly, so they are offered but never used as a fallback); Z.ai, OpenRouter,
-  Strava and Garmin as far as a made-up key or login gets, which each refuses as it should.
+  Strava and Garmin as far as a made-up key or login gets, which each refuses as it should; and a
+  Garmin watch's sleep, HRV and resting heart rate with a real key.
 - **Not yet:** an analysis by Z.ai's free model or by Claude with a real key; anything posted to a
   real Strava or Garmin account, so how the sets appear in Garmin Connect is still to be seen; and
-  the readings with a real Garmin key — `readings.py` follows Garmin's specification, and
+  activities from a real Garmin account — that part follows Garmin's specification, and
   `--garmin-shapes` is there to show whether a real account's answers do.

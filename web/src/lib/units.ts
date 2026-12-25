@@ -48,8 +48,18 @@ export function parseDecimal(text: string): number | null {
 }
 
 /** "1 workout" / "3 workouts". */
-export function fmtCount(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+export function fmtCount(count: number, noun: string, plural = `${noun}s`): string {
+  return `${count} ${count === 1 ? noun : plural}`;
+}
+
+const METERS_PER_MILE = 1609.344;
+/** "5.2 km"; miles for those who lift in pounds. */
+export const fmtDistance = (unit: WeightUnit, meters: number): string =>
+  (unit === 'kg' ? `${fmtNumber(meters / 1000, 1)} km` : `${fmtNumber(meters / METERS_PER_MILE, 1)} mi`);
+
+/** "chest", "chest and back", "chest, back and calves". */
+export function fmtList(items: readonly string[]): string {
+  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
 /** "1h 05m" / "45m" for finished workouts. */

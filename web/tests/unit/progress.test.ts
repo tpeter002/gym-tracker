@@ -111,11 +111,21 @@ describe('a step up within the last six sessions ends it', () => {
 describe('irregular training is not a standstill', () => {
   it('six sessions bunched into less than four weeks say too little', () => {
     const state = fresh();
-    [30, 20, 16, 12, 9, 6, 3].forEach((daysAgo) => session(state, daysAgo, BENCH, flat)); // the last six span 17 days
+    [30, 20, 16, 12, 9, 6, 3].forEach((daysAgo) => session(state, daysAgo, BENCH, flat)); // those without a step span 17 days
     expect(stalled(state.workouts, idOf(state, BENCH), NOW)).toBeNull();
     session(state, 0, BENCH, flat);
     session(state, -17, BENCH, flat); // seventeen days on: the latest six now reach back 29 days
     expect(stalled(state.workouts, idOf(state, BENCH), NOW + 17 * DAY)).toEqual({ sessions: 8, since: NOW - 30 * DAY });
+  });
+
+  it('a lift done twice a week stands still after four weeks as well, though six sessions of it never span that long', () => {
+    const state = fresh();
+    for (let daysAgo = 35; daysAgo >= 0; daysAgo -= 3.5) session(state, daysAgo, BENCH, flat);
+    expect(stalled(state.workouts, idOf(state, BENCH), NOW)).toEqual({ sessions: 10, since: NOW - 35 * DAY });
+    // A step up in the middle leaves too short a stretch.
+    const newer = fresh();
+    for (let daysAgo = 35; daysAgo >= 0; daysAgo -= 3.5) session(newer, daysAgo, BENCH, daysAgo > 21 ? flat : [[80, 9]]);
+    expect(stalled(newer.workouts, idOf(newer, BENCH), NOW)).toBeNull();
   });
 
   it('six sessions spread over half a year were never a push', () => {

@@ -59,6 +59,14 @@ export function weekStart(time: number): number {
   return date.getTime();
 }
 
+/** The Mondays of the last `weeks` weeks, oldest first; the last one begins the week of `now`. */
+export function weekStarts(now: number, weeks: number): number[] {
+  const monday = new Date(weekStart(now));
+  // By the calendar, not by 7 × 24 hours: a week with a clock change in it is an hour off.
+  return Array.from({ length: weeks }, (_, index) =>
+    new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - (weeks - 1 - index) * 7).getTime());
+}
+
 export interface WeekCount {
   /** The week's Monday, at midnight. */
   start: number;
@@ -67,12 +75,7 @@ export interface WeekCount {
 
 /** How many workouts were started in each of the last `weeks` weeks, oldest first; the last one is the week of `now`. */
 export function workoutsPerWeek(workouts: readonly Workout[], now = Date.now(), weeks = 12): WeekCount[] {
-  const starts: number[] = [];
-  const monday = new Date(weekStart(now));
-  for (let back = weeks - 1; back >= 0; back--) {
-    // By the calendar, not by 7 × 24 hours: a week with a clock change in it is an hour off.
-    starts.push(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - back * 7).getTime());
-  }
+  const starts = weekStarts(now, weeks);
   const counts = new Map(starts.map((start) => [start, 0]));
   for (const workout of workouts) {
     if (workout.endedAt === null) continue;

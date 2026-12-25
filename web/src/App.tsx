@@ -1,4 +1,4 @@
-import { Dumbbell, History as HistoryIcon, List, Scale, Settings as SettingsIcon, SquarePlay, Trophy } from 'lucide-react';
+import { ChartNoAxesCombined, Dumbbell, History as HistoryIcon, List, Settings as SettingsIcon, SquarePlay, Trophy } from 'lucide-react';
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { beginWorkout, startConflict } from './lib/actions';
@@ -15,12 +15,11 @@ import { updateReady } from './lib/updates';
 import type { AppState } from './lib/types';
 import { activeWorkout, deleteWorkout } from './lib/workouts';
 import { ActiveWorkout } from './screens/ActiveWorkout';
-import { Body } from './screens/Body';
+import { Analysis } from './screens/analysis/Analysis';
 import { ExerciseDetail, Exercises } from './screens/Exercises';
 import { History, WorkoutDetail } from './screens/History';
 import { Home } from './screens/Home';
 import { Ranks } from './screens/Ranks';
-import { Recovery } from './screens/Recovery';
 import { Settings } from './screens/settings/Settings';
 import { StrongImportPage } from './screens/settings/StrongImport';
 import { VideoDetail, Videos } from './screens/Videos';
@@ -33,7 +32,7 @@ const TABS = [
   { to: '/history', label: 'History', icon: HistoryIcon, sections: ['history'] },
   { to: '/exercises', label: 'Exercises', icon: List, sections: ['exercises'] },
   { to: '/ranks', label: 'Ranks', icon: Trophy, sections: ['ranks'] },
-  { to: '/body', label: 'Body', icon: Scale, sections: ['body'] },
+  { to: '/analysis', label: 'Analysis', icon: ChartNoAxesCombined, sections: ['analysis'] },
   // On a phone these two are reached from the Workout tab instead.
   { to: '/videos', label: 'Saved Videos', icon: SquarePlay, sections: ['videos'], wideOnly: true },
   { to: '/settings', label: 'Settings', icon: SettingsIcon, sections: ['settings'], wideOnly: true },
@@ -63,9 +62,10 @@ function screenFor(route: string[], state: AppState): ReactNode {
     }
     case 'ranks':
       return <Ranks state={state} />;
-    case 'body':
-      if (id === 'recovery') return <Recovery state={state} />;
-      return id ? <Redirect to="/body" /> : <Body state={state} />;
+    case 'analysis':
+      return <Analysis state={state} page={id} />;
+    case 'body': // where body weight and recovery were before there was an Analysis tab
+      return <Redirect to={id === 'recovery' ? '/analysis/recovery' : '/analysis/weight'} />;
     case 'videos': {
       if (!id) return <Videos state={state} />;
       const video = state.videos.find((candidate) => candidate.id === id);

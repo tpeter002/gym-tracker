@@ -1,14 +1,15 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, HeartPulse, Plus, Scale, Trash2 } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Plus, Scale, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { uid } from '../lib/ids';
-import { headline, statements } from '../lib/recovery';
-import { update } from '../lib/store';
-import type { AppState, BodyWeight, WeightUnit } from '../lib/types';
-import { fmtDate, fmtNumber, fromDateInputValue, fromKg, toDateInputValue, toKg, weightText } from '../lib/units';
-import { LineChart } from '../ui/Chart';
-import { DecimalField, Segmented } from '../ui/controls';
-import { EmptyState, LinkRow, Page, Section } from '../ui/layout';
-import { ConfirmDialog, Sheet } from '../ui/overlays';
+import { weightStatements } from '../../lib/bodyweight';
+import { uid } from '../../lib/ids';
+import { update } from '../../lib/store';
+import type { AppState, BodyWeight, WeightUnit } from '../../lib/types';
+import { fmtDate, fmtNumber, fromDateInputValue, fromKg, toDateInputValue, toKg, weightText } from '../../lib/units';
+import { LineChart } from '../../ui/Chart';
+import { DecimalField, Segmented } from '../../ui/controls';
+import { EmptyState, Page, Section } from '../../ui/layout';
+import { ConfirmDialog, Sheet } from '../../ui/overlays';
+import { SourceList, StatementRow } from './parts';
 
 const RANGES = [
   { value: 'month', label: '1M', months: 1 },
@@ -26,8 +27,8 @@ function rangeStart(range: Range): number {
   return start.getTime();
 }
 
-/** Body-weight log with a trend chart. */
-export function Body({ state }: { state: AppState }) {
+/** Body-weight log with a trend chart, and how it goes with strength. */
+export function Weight({ state }: { state: AppState }) {
   const { unit } = state.settings;
   const [range, setRange] = useState<Range>('quarter');
   const [showLog, setShowLog] = useState(false);
@@ -44,29 +45,23 @@ export function Body({ state }: { state: AppState }) {
     ? Math.round((fromKg(unit, latest.kg) - fromKg(unit, oldest.kg)) * 10) / 10
     : null;
   const DeltaIcon = delta === null || delta === 0 ? ArrowRight : delta > 0 ? ArrowUpRight : ArrowDownRight;
-  // What the watch's readings come to, in a line; without any, what the page behind the link is for.
-  const recovery = useMemo(() => headline(statements(state.readings)), [state.readings]);
+  const said = useMemo(() => weightStatements(state), [state.bodyWeights, state.workouts]);
+  const meaning = (
+    <Section title="What it means">
+      {said.map((statement) => <StatementRow key={statement.id} statement={statement} />)}
+    </Section>
+  );
 
   return (
     <Page
       title="Body Weight"
-      large
+      back="/analysis"
       trailing={
         <button className="icon-button" aria-label="Log weight" onClick={() => setShowLog(true)}>
           <Plus size={24} aria-hidden />
         </button>
       }
     >
-      <Section label="Recovery">
-        <LinkRow to="/body/recovery">
-          <HeartPulse className="row-icon" size={22} aria-hidden />
-          <span className="grow">
-            Recovery
-            <span className="sub">{recovery ?? 'Sleep, HRV and resting heart rate from a Garmin watch'}</span>
-          </span>
-        </LinkRow>
-      </Section>
-
       {!latest && (
         <EmptyState icon={<Scale size={48} aria-hidden />} title="No Weigh-ins Yet">
           <p>Log your body weight to see how it trends.</p>
@@ -103,6 +98,8 @@ export function Body({ state }: { state: AppState }) {
             </div>
           </Section>
 
+          {meaning}
+
           <Section title="Entries">
             {entries.map((entry) => (
               <div key={entry.id} className="row split">
@@ -122,6 +119,8 @@ export function Body({ state }: { state: AppState }) {
           </Section>
         </>
       )}
+      {!latest && said.some((statement) => statement.id === 'strength') && meaning}
+      <SourceList ids={said.flatMap((statement) => statement.sources)} />
 
       {showLog && <LogWeight unit={unit} lastKg={latest?.kg ?? null} onClose={() => setShowLog(false)} />}
       {toDelete && (

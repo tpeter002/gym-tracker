@@ -1,15 +1,17 @@
+import { mergeActivities, readActivity } from './activities';
 import { hasAnalyzer, postToAnalyzer } from './analyzer';
+import { dayFromIndex, dayId, dayIndex } from './days';
+import { within } from './numbers';
 import { signal } from './signal';
 import { getState, update } from './store';
 import type { AppState, Reading } from './types';
-import { toDateInputValue } from './units';
 
-// What a Garmin watch measured — sleep, overnight HRV, resting heart rate —
-// fetched through the analyzer (Garmin does not answer web pages directly; see
-// server/readings.py) and kept as one record a day. What the numbers mean is
-// worked out in recovery.ts.
+// What a Garmin watch measured — sleep, overnight HRV, resting heart rate, and
+// the runs, rides and swims it recorded — fetched through the analyzer (Garmin
+// does not answer web pages directly; see server/readings.py) and kept as one
+// record a day and one an activity. What the numbers mean is worked out in
+// recovery.ts and cardio.ts.
 
-const DAY = 86_400_000;
 /** How far back the first fetch goes. */
 export const FIRST_FETCH_DAYS = 120;
 /** A night's numbers can arrive, or be corrected, a day or two late: these days are asked for again each time. */
@@ -25,37 +27,17 @@ export const RETRY_AFTER = 3_600_000;
 /** Readings older than this are let go of; nothing looks further back. */
 export const KEEP_DAYS = 400;
 
-const DAY_ID = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** The calendar day a moment falls on, where the device is: "2026-12-01". */
-export const dayId = (time: number): string => toDateInputValue(time);
-
-/** Days counted from a fixed start, so that days can be subtracted; NaN for anything that isn't a day. */
-export function dayIndex(id: string): number {
-  const match = DAY_ID.exec(id);
-  if (!match) return NaN;
-  const [year, month, day] = match.slice(1).map(Number);
-  const time = Date.UTC(year, month - 1, day);
-  // 2026-02-30 and 2026-13-01 are not days, though Date would make one of each.
-  const made = new Date(time);
-  return made.getUTCMonth() === month - 1 && made.getUTCDate() === day ? Math.round(time / DAY) : NaN;
-}
-
-export const dayFromIndex = (index: number): string => new Date(index * DAY).toISOString().slice(0, 10);
-
-/** Noon of a day, for charts and for writing the date out. */
-export const dayTime = (id: string): number => {
-  const [year, month, day] = id.split('-').map(Number);
-  return new Date(year, month - 1, day, 12).getTime();
-};
+/**
+ * Counted up when more is fetched than before: readings kept by an earlier
+ * version lack it, so the first fetch goes back over everything recent once.
+ * 2 added the activities and the hours of the night.
+ */
+export const READINGS_VERSION = 2;
 
 /** Whether a fetch is on its way. */
 export const fetching = signal(false);
 /** Why the last fetch brought nothing, or less than everything; null when it went well. */
 export const readingsProblem = signal<string | null>(null);
-
-const within = (value: unknown, low: number, high: number): number | null =>
-  (typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high ? value : null);
 
 /** One day from the analyzer's answer, checked on the way in; null when it isn't one or holds nothing. */
 export function readReading(raw: unknown): Reading | null {
@@ -68,12 +50,16 @@ export function readReading(raw: unknown): Reading | null {
     hrv: within(item.hrv, 5, 300),
     hrvStatus: status || null,
     sleepSeconds: within(item.sleep_seconds, 3600, 86_400),
+    sleepStart: within(item.sleep_start, -1440, 1440),
+    sleepEnd: within(item.sleep_end, 0, 1440),
     sleepScore: within(item.sleep_score, 0, 100),
     restingHR: within(item.resting_hr, 25, 150),
     stress: within(item.stress, 1, 100),
     batteryHigh: within(item.battery_high, 0, 100),
     batteryLow: within(item.battery_low, 0, 100),
   };
+  // Garmin's word on the HRV and the hours of a night are nothing without the HRV and the night.
+  if (reading.sleepSeconds === null) reading.sleepStart = reading.sleepEnd = null;
   const { id: _id, hrvStatus: _status, ...numbers } = reading;
   return Object.values(numbers).some((value) => value !== null) ? reading : null;
 }
@@ -116,6 +102,9 @@ export function fetchSpan(readings: readonly Reading[], now = Date.now(), gapFro
   return { start: dayFromIndex(start), end: dayFromIndex(today) };
 }
 
+/** Whether the readings held lack something this version of the app fetches. */
+const isBehind = (state: AppState) => state.settings.readingsVersion < READINGS_VERSION;
+
 /** Whether last night's sleep has arrived: a watch sends it in the morning, and nothing more is due that day. */
 export const lastNightIsIn = (readings: readonly Reading[], now = Date.now()): boolean =>
   readings.some((reading) => reading.id === dayId(now) && reading.sleepSeconds !== null);
@@ -141,11 +130,12 @@ export const refusedAt = signal(0);
  */
 export async function fetchReadings(now = Date.now(), quiet = false): Promise<boolean> {
   if (fetching.get()) return false;
-  const { settings, readings } = getState();
+  const state = getState();
+  const { settings, readings } = state;
   fetching.set(true);
   try {
     const key = settings.garminKey.trim();
-    const span = fetchSpan(readings, now, settings.readingsGapFrom);
+    const span = fetchSpan(isBehind(state) ? [] : readings, now, settings.readingsGapFrom);
     const answer = await postToAnalyzer('garmin/readings', { ...span, ...(key ? { api_key: key } : {}) });
     if (!answer) {
       if (!quiet) readingsProblem.set(hasAnalyzer(settings.analyzerURL)
@@ -160,15 +150,23 @@ export async function fetchReadings(now = Date.now(), quiet = false): Promise<bo
     }
     const found = answer.body.days.map(readReading).filter((reading) => reading !== null);
     const problems = Array.isArray(answer.body.problems) ? answer.body.problems.filter((item) => typeof item === 'string') : [];
+    // An analyzer from before the activities doesn't mention them.
+    const knowsActivities = Array.isArray(answer.body.activities);
+    const activities = knowsActivities ? (answer.body.activities as unknown[]).map(readActivity).filter((activity) => activity !== null) : [];
+    const since = typeof answer.body.activities_since === 'string' ? answer.body.activities_since : null;
     update((draft) => {
       mergeReadings(draft, found, now);
+      mergeActivities(draft, activities, since, now);
+      if (knowsActivities) draft.settings.readingsVersion = READINGS_VERSION;
       draft.settings.readingsFetchedAt = now;
       // What is missing now is asked for again next time, however many days have come since.
       draft.settings.readingsGapFrom = problems.length > 0 ? span.start : '';
     });
     garminRequests.set(readRequests(answer.body.requests));
     refusedAt.set(0);
-    readingsProblem.set(problems.length > 0 ? `Garmin didn't send everything (${problems.join('; ')}).` : null);
+    readingsProblem.set(problems.length > 0 ? `Garmin didn't send everything (${problems.join('; ')}).`
+      : knowsActivities ? null
+        : 'The analyzer is older than the app and leaves out the activities. Update it and start it again.');
     return true;
   } finally {
     fetching.set(false);
@@ -179,19 +177,26 @@ export async function fetchReadings(now = Date.now(), quiet = false): Promise<bo
 export const usesReadings = (state: AppState): boolean =>
   state.settings.garminKey.trim() !== '' || state.settings.readingsFetchedAt > 0;
 
-/** Fetches if readings are set up and the last fetch is old enough — whenever the app comes to the front. */
+/**
+ * Fetches if readings are set up and the last fetch is old enough — whenever
+ * the app comes to the front. Being behind is a reason only once a day: an
+ * analyzer that knows less than the app would leave it behind every time.
+ */
 export async function refreshReadings(now = Date.now()): Promise<void> {
   const state = getState();
   if (!usesReadings(state) || !hasAnalyzer(state.settings.analyzerURL)) return;
-  if (lastNightIsIn(state.readings, now) && !state.settings.readingsGapFrom) return;
+  const toCatchUp = isBehind(state) && dayId(state.settings.readingsFetchedAt) !== dayId(now);
+  if (lastNightIsIn(state.readings, now) && !state.settings.readingsGapFrom && !toCatchUp) return;
   if (now - state.settings.readingsFetchedAt < FETCH_EVERY || now - refusedAt.get() < RETRY_AFTER) return;
   await fetchReadings(now, true);
 }
 
-/** Lets go of the key and of every reading in this browser. Garmin still has them. */
+/** Lets go of the key and of everything read with it in this browser. Garmin still has it. */
 export function forgetReadings(state: AppState): void {
   state.readings = [];
+  state.activities = [];
   state.settings.garminKey = '';
   state.settings.readingsFetchedAt = 0;
   state.settings.readingsGapFrom = '';
+  state.settings.readingsVersion = 0;
 }

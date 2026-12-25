@@ -1,7 +1,7 @@
 import { navigate } from './router';
 import { signal } from './signal';
 import { getState, update } from './store';
-import type { Settings } from './types';
+import type { MuscleGroup, Settings } from './types';
 import { activeWorkout, startEmpty, startRepeat } from './workouts';
 
 /** `name`: what the new workout is called when it repeats a routine rather than a workout. */
@@ -21,6 +21,14 @@ export function beginWorkout(request: StartRequest): void {
     else startRepeat(draft, request.workoutId, Date.now(), request.name);
   });
   navigate('/workout');
+}
+
+/** Files an exercise under another muscle, wherever it came from. */
+export function changeMuscle(exerciseId: string, muscle: MuscleGroup): void {
+  update((draft) => {
+    const exercise = draft.exercises.find((candidate) => candidate.id === exerciseId);
+    if (exercise) exercise.muscle = muscle;
+  });
 }
 
 export function changeSettings(patch: Partial<Settings>): void {

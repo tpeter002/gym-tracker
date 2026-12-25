@@ -78,7 +78,7 @@ test('a day with two workouts lists them both', async ({ page }) => {
 test('workouts per week are drawn for the last twelve weeks', async ({ page }) => {
   await openHistory(page);
   // The demo history: three a week for the four weeks that end today, a Sunday.
-  await expect(page.getByRole('img', { name: 'Workouts in each of the last twelve weeks, oldest first: 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3.' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Workouts in each of the last 12 weeks, oldest first: 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3.' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Workouts per week' })).toContainText('This week');
 });
 

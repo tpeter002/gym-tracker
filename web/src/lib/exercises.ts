@@ -121,21 +121,22 @@ export function searchExercises(exercises: readonly Exercise[], query: string, m
   return ranked.sort((a, b) => a.rank - b.rank || byName(a.exercise, b.exercise)).map((item) => item.exercise);
 }
 
-// Order matters: "Leg Curl" must hit hamstrings before "curl" hits biceps.
+// Order matters: "Leg Curl" must hit hamstrings before "curl" hits biceps, and "Lat Pushdown" the back before "pushdown" hits triceps.
 const MUSCLE_RULES: [MuscleGroup, string[]][] = [
+  ['back', ['lat pushdown', 'lat pull', 'lat prayer', 'straight arm pull', 'pullover']],
   ['shoulders', ['overhead press', 'shoulder', 'lateral raise', 'front raise', 'reverse fly', 'rear delt',
     'face pull', 'arnold', 'upright row', 'military']],
-  ['hamstrings', ['leg curl', 'hamstring', 'romanian', 'stiff leg', 'good morning', 'nordic']],
+  ['hamstrings', ['leg curl', 'hamstring', 'romanian', 'stiff leg', 'good morning', 'nordic', 'rdl']],
   ['glutes', ['hip thrust', 'glute', 'abduct', 'adduct', 'pull through']],
-  ['quads', ['squat', 'leg press', 'leg extension', 'lunge', 'step up']],
-  ['calves', ['calf', 'tibialis']],
-  ['forearms', ['wrist', 'forearm', 'farmer', 'dead hang']],
-  ['cardio', ['running', 'treadmill', 'cycling', 'bike', 'elliptical', 'rowing', 'stair', 'jump rope', 'walking']],
-  ['triceps', ['tricep', 'skull', 'pushdown', 'close grip bench', 'dip']],
-  ['chest', ['bench', 'chest', 'pec', 'fly', 'push up', 'pushup', 'crossover']],
+  ['calves', ['calf', 'calves', 'tibialis']], // "Calf Press on Leg Press" is one of these
+  ['quads', ['squat', 'leg press', 'leg extension', 'lunge', 'step up', 'step down']],
+  ['forearms', ['wrist', 'forearm', 'farmer', 'dead hang', 'deadhang']],
+  ['cardio', ['running', 'treadmill', 'cycling', 'bike', 'biking', 'swimming', 'elliptical', 'rowing', 'stair', 'jump rope', 'walking']],
+  ['triceps', ['tricep', 'skull', 'pushdown', 'close grip bench', 'bench press close grip', 'dip']],
+  ['chest', ['bench', 'chest', 'pec', 'fly', 'push up', 'pushup', 'crossover', 'incline press', 'decline press']],
   ['back', ['row', 'pull up', 'pullup', 'chin up', 'pulldown', 'deadlift', 'back extension', 'shrug', 'rack pull']],
   ['biceps', ['curl']],
-  ['core', ['crunch', 'plank', 'sit up', 'leg raise', 'knee raise', 'twist', 'rollout', 'woodchop', 'pallof', 'ab ']],
+  ['core', ['crunch', 'plank', 'sit up', 'leg raise', 'knee raise', 'twist', 'rollout', 'woodchop', 'pallof', 'side bend', 'ab ']],
 ];
 
 /** Best-effort grouping for exercises that aren't in the built-in library. */
@@ -159,4 +160,16 @@ export function guessEquipment(name: string): Equipment {
   if (hint.includes('band')) return 'band';
   if (hint.includes('bodyweight')) return 'bodyweight';
   return 'other';
+}
+
+const BODY_WEIGHT_LIFTS = /\b(pull|chin|push|muscle|sit)[- ]?ups?\b|\bdips?\b|\b(leg|knee|glute[- ]ham) raises?\b|\bback extensions?\b|\bhyperextensions?\b|\binverted rows?\b|\bnordic\b|\bplanks?\b/i;
+
+/**
+ * Whether body weight is part of what a lift moves, so that the weight typed
+ * in is only what was added — or, assisted, what was taken off. Twenty kilos
+ * on a dip belt becoming thirty is not half as strong again.
+ */
+export function carriesBodyWeight(name: string): boolean {
+  if (/assisted/i.test(name)) return true;
+  return BODY_WEIGHT_LIFTS.test(name) && !/machine|cable|smith/i.test(name);
 }

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { seedLibrary } from '../../src/lib/exercises';
-import { dayFromIndex, dayId, dayIndex } from '../../src/lib/readings';
+import { dayFromIndex, dayId, dayIndex } from '../../src/lib/days';
+import { compare, MIN_PER_SIDE } from '../../src/lib/numbers';
 import {
-  BASELINE_DAYS, BASELINE_MIN_NIGHTS, compare, daily, fmtSleep, headline, HRV_BAND, HRV_MIN_NIGHTS, HRV_WEEK, hrvStanding, hrvTrend, MIN_PER_SIDE,
-  patterns, RESTING_SDS, RESTING_SUSTAINED, restingStanding, sessionForms, SHORT_NIGHT, shortCite, sleepStanding, SOURCES, STALE_DAYS, statements,
+  BASELINE_DAYS, BASELINE_MIN_NIGHTS, daily, fmtSleep, fmtTimeOfDay, headline, HRV_BAND, HRV_MIN_NIGHTS, HRV_WEEK, hrvStanding, hrvTrend,
+  patterns, regularityStanding, RESTING_SDS, RESTING_SUSTAINED, restingStanding, sessionForms, SHORT_NIGHT, sleepStanding, STALE_DAYS, statements,
 } from '../../src/lib/recovery';
-import type { HrvStanding, Statement } from '../../src/lib/recovery';
+import type { HrvStanding, RecoveryStatement as Statement } from '../../src/lib/recovery';
+import { shortCite, SOURCES } from '../../src/lib/sources';
 import { emptyState } from '../../src/lib/types';
 import type { AppState, Reading } from '../../src/lib/types';
 import { addExercise, finishWorkout, startEmpty } from '../../src/lib/workouts';
@@ -19,7 +21,7 @@ const HOURS = 3600;
 
 type Values = Partial<Omit<Reading, 'id'>>;
 const blank: Omit<Reading, 'id'> = {
-  hrv: null, hrvStatus: null, sleepSeconds: null, sleepScore: null, restingHR: null, stress: null, batteryHigh: null, batteryLow: null,
+  hrv: null, hrvStatus: null, sleepSeconds: null, sleepStart: null, sleepEnd: null, sleepScore: null, restingHR: null, stress: null, batteryHigh: null, batteryLow: null,
 };
 /** The reading of the day `daysAgo` before today. */
 const day = (daysAgo: number, values: Values): Reading => ({ id: dayFromIndex(TODAY - daysAgo), ...blank, ...values });
@@ -39,6 +41,31 @@ describe('the rules', () => {
   it('are what the page says they are', () => {
     expect([HRV_WEEK, HRV_MIN_NIGHTS, BASELINE_DAYS, BASELINE_MIN_NIGHTS, HRV_BAND]).toEqual([7, 3, 28, 14, 0.5]);
     expect([RESTING_SDS, RESTING_SUSTAINED, SHORT_NIGHT, STALE_DAYS, MIN_PER_SIDE]).toEqual([2, 2, 6 * HOURS, 3, 5]);
+  });
+});
+
+describe('bedtimes', () => {
+  const nights = (starts: number[]) => days(starts.length - 1, 0, (ago) => ({ sleepSeconds: 7 * HOURS, sleepStart: starts[starts.length - 1 - ago], sleepEnd: 420 }));
+
+  it('are read over a week by how much they move', () => {
+    const standing = regularityStanding(nights([-60, -40, -60, -40, -60, -40, -50]), TODAY)!;
+    expect(standing).toMatchObject({ nights: 7, asleep: -50, awake: 420 });
+    expect(standing.spread).toBeCloseTo(10, 0);
+    expect(regularityStanding(nights([-60, -40, -60, -40]), TODAY)).toBeNull();
+  });
+
+  it.each([
+    [[-60, -40, -60, -40, -60, -40, -50], 'ok', 'Regular bedtimes'],
+    [[-60, 30, -60, 30, -60, 30, -50], 'ok', 'Fairly regular bedtimes'],
+    [[-120, 120, -120, 120, -120, 120, 0], 'watch', 'Irregular bedtimes'],
+  ])('%j is %s: %s', (starts, tone, title) => {
+    const said = the(statements(nights(starts), NOW), 'regularity');
+    expect(said).toMatchObject({ tone, title, evidence: 'thin', sources: ['huang2020', 'windred2024'] });
+    expect(said.text).toContain('neither is about lifting');
+  });
+
+  it('are written as the clock shows them', () => {
+    expect([-50, 0, 420, 1439, -1440].map(fmtTimeOfDay)).toEqual(['23:10', '00:00', '07:00', '23:59', '00:00']);
   });
 });
 
@@ -413,7 +440,6 @@ describe('what went together in the log', () => {
     const readings = days(60, 0, () => ({ hrv: 60 }));
     const found = pattern(patterns(readings, state.workouts), 'trainingAndHrv');
     // Eleven nights from the day after the first workout on: six after training, the rest after rest days.
-    expect(found.text).toContain('In the 6 nights after a day you trained');
-    expect(found.text).toContain('than in the 6 after a rest day');
+    expect(found.text).toContain('In the 6 nights after a day you trained, HRV averaged about the same as in the 6 after a rest day');
   });
 });

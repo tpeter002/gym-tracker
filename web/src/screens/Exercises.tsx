@@ -184,13 +184,13 @@ export function ExerciseDetail({ state, exercise }: { state: AppState; exercise:
           {mostReps !== null && <ValueRow label="Most reps" value={mostReps} />}
           <ValueRow label="Sessions" value={sessions.length} />
           {stall && (
-            <div className="row">
+            <LinkRow to="/analysis/plateaus">
               <MoveRight className="warm" size={22} aria-hidden />
               <span className="grow">
                 No better set in the last {stall.sessions} sessions
-                <span className="sub">The last step up was on {fmtDate(stall.since)}.</span>
+                <span className="sub">The last step up was on {fmtDate(stall.since)}. See what else changed.</span>
               </span>
-            </div>
+            </LinkRow>
           )}
         </Section>
       )}

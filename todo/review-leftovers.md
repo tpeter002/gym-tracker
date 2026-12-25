@@ -61,3 +61,6 @@ something behaves, need a decision, or cost more than they are worth right now.
 - One TypeScript configuration serves both browser code and Node code; `noUncheckedIndexedAccess`
   is off (190 places would need attention).
 - `db.ts` is tested only through the browser; a fake IndexedDB would let it be unit-tested.
+- Three of the browser tests of the version with accounts (signing out, desktop Chromium) fail when they
+  run side by side: the Firestore emulator never answers the first write. One at a time
+  (`npm run test:e2e -- --workers=1`) they pass, and the write is the emulator's to answer, not the app's.

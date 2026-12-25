@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { changeSettings } from '../../lib/actions';
 import { analyzerInfo } from '../../lib/analyzer';
 import { cloudConfig } from '../../lib/cloud/config';
-import { dayTime, fetchReadings, fetching, forgetReadings, garminRequests, readingsProblem } from '../../lib/readings';
+import { dayTime } from '../../lib/days';
+import { fetchReadings, fetching, forgetReadings, garminRequests, readingsProblem } from '../../lib/readings';
 import { useSignal } from '../../lib/signal';
 import { update } from '../../lib/store';
 import type { AppState } from '../../lib/types';
@@ -43,11 +44,12 @@ export function GarminReadings({ state, checked }: { state: AppState; checked: n
       title="Garmin readings"
       footer={
         <>
-          Sleep, overnight HRV and resting heart rate from a Garmin watch, and what they mean for lifting, under Body → Recovery.
+          Sleep, overnight HRV and resting heart rate from a Garmin watch, and what they mean for lifting, under Analysis;
+          runs, rides and swims as well.
           It reads with Garmin's own Personal API: make a key at{' '}
           <a href={KEY_PAGE} target="_blank" rel="noreferrer">connect.garmin.com/app/settings/personalApiToken</a> — it can
           only read, and lasts up to a year. The key stays in this browser (backups leave it out) and is sent to your analyzer
-          with each fetch, which asks Garmin. The readings are kept in this browser only: in no backup{cloudConfig ? ', and not in your account' : ''}.
+          with each fetch, which asks Garmin. What it fetches is kept in this browser only: in no backup{cloudConfig ? ', and not in your account' : ''}.
           {problem && <span className="footer-note error-text" role="status">{problem}</span>}
           {!problem && fetched && <span className="footer-note ok-text" role="status">
             Fetched.{requests && ` Garmin was asked ${requests.used} times in the last 24 hours; the analyzer stops at ${requests.limit}, to stay clear of its limits.`}
@@ -79,7 +81,7 @@ export function GarminReadings({ state, checked }: { state: AppState; checked: n
             label="In this browser"
             value={`${readings.length} ${readings.length === 1 ? 'day' : 'days'}, from ${fmtDate(dayTime(readings[0].id))}`}
           />
-          <LinkRow to="/body/recovery">Open Recovery</LinkRow>
+          <LinkRow to="/analysis/recovery">Open Recovery</LinkRow>
         </>
       )}
       {(readings.length > 0 || settings.garminKey !== '') && (

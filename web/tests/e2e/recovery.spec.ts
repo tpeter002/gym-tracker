@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mockReadings, seed } from './helpers';
 
-// Settings → Garmin readings, and Body → Recovery: what the watch measured and what it is said to mean.
+// Settings → Garmin readings, and Analysis → Recovery: what the watch measured and what it is said to mean.
 
 const settings = (page: Page) => page.getByRole('region', { name: 'Garmin readings' });
 
@@ -33,18 +33,19 @@ test('readings are fetched with the key from Settings, and Recovery says what th
   // What is outside the usual comes first, each line with what it rests on.
   const means = page.getByRole('region', { name: 'What it means' });
   await expect(means.getByRole('heading', { level: 3 })).toHaveText([
-    'Several short nights', 'HRV is below your usual range', 'Resting heart rate is raised',
+    'Several short nights', 'HRV is below your usual range', 'Resting heart rate is raised', 'Regular bedtimes',
   ]);
   await expect(means).toContainText('The last 2 nights were under 6 h 00 min');
   await expect(means).toContainText('The 7-night average is 44 ms');
   await expect(means).toContainText('not as a stop sign');
   await expect(means).toContainText('It is 58 and has been above your usual 50');
-  await expect(means.getByText('Thin evidence')).toHaveCount(1); // the HRV line: nobody has tested it in lifters
+  await expect(means.getByText('Thin evidence')).toHaveCount(2); // HRV, which nobody has tested in lifters, and bedtimes, which were only watched
   await expect(means.getByRole('link', { name: 'Plews et al. 2013' })).toHaveAttribute('href', 'https://doi.org/10.1007/s40279-013-0071-8');
   await expect(means.getByRole('link', { name: 'Craven et al. 2022' })).toHaveAttribute('target', '_blank');
 
   const latest = page.getByRole('region', { name: 'Latest readings' });
   await expect(latest).toContainText('5 h 10 min · score 52');
+  await expect(latest).toContainText('23:40–06:40');
   await expect(latest).toContainText('44 ms · Garmin: low');
   await expect(latest).toContainText('58 bpm');
   await expect(latest).toContainText('18–61');
@@ -59,6 +60,7 @@ test('readings are fetched with the key from Settings, and Recovery says what th
   await expect(log).toContainText('what went together, not what caused what');
 
   await expect(page.getByRole('group', { name: /^HRV, 7-night average:/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: /^Fell asleep at: 23:10 on/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Sources' }).getByRole('link').first()).toHaveAttribute('href', /^https:\/\//);
 
   // Kept in the browser: there again after the app is opened anew, with nothing fetched a second time so soon.
@@ -67,18 +69,18 @@ test('readings are fetched with the key from Settings, and Recovery says what th
   await page.waitForLoadState('networkidle');
   expect(mock.requests).toHaveLength(1);
 
-  // And the Body tab says it in a line.
-  await page.goto('/#/body');
+  // And the Analysis tab says it in a line.
+  await page.goto('/#/analysis');
   const row = page.getByRole('link', { name: /^Recovery/ });
   await expect(row).toContainText('Several short nights · HRV is below your usual range · Resting heart rate is raised');
   await row.click();
-  await expect(page).toHaveURL(/#\/body\/recovery$/);
+  await expect(page).toHaveURL(/#\/analysis\/recovery$/);
 });
 
 test('fetching by hand asks only for the days around the newest one held', async ({ page }) => {
   const mock = await mockReadings(page);
   await connect(page);
-  await page.goto('/#/body/recovery');
+  await page.goto('/#/analysis/recovery');
   await page.getByRole('button', { name: 'Fetch readings' }).click();
   await expect.poll(() => mock.requests.length).toBe(2);
   const [first, second] = mock.requests;
@@ -108,7 +110,7 @@ test('a key Garmin refuses is said to be refused, and nothing is kept', async ({
   await settings(page).getByRole('button', { name: 'Fetch Now' }).click();
   await expect(settings(page).getByRole('status')).toContainText("Garmin didn't accept the key");
   await expect(settings(page)).toContainText('Never');
-  await page.goto('/#/body/recovery');
+  await page.goto('/#/analysis/recovery');
   await expect(page.getByRole('heading', { name: 'No Readings Yet' })).toBeVisible();
 });
 
@@ -124,7 +126,7 @@ test("the analyzer's own key will do", async ({ page }) => {
 
 test('before anything is set up, Recovery says where to begin', async ({ page }) => {
   await mockReadings(page);
-  await page.goto('/#/body');
+  await page.goto('/#/analysis');
   await expect(page.getByRole('link', { name: /^Recovery/ })).toContainText('Sleep, HRV and resting heart rate from a Garmin watch');
   await page.getByRole('link', { name: /^Recovery/ }).click();
   await expect(page.getByRole('heading', { name: 'No Readings Yet' })).toBeVisible();
@@ -143,7 +145,7 @@ test('the key and the readings can be removed from the browser', async ({ page }
 
   await page.reload(); // gone from storage too, not only from the screen
   await expect(settings(page).getByLabel('Garmin key')).toHaveValue('');
-  await page.goto('/#/body/recovery');
+  await page.goto('/#/analysis/recovery');
   await expect(page.getByRole('heading', { name: 'No Readings Yet' })).toBeVisible();
 });
 

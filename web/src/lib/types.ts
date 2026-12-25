@@ -149,6 +149,9 @@ export interface Reading {
   /** Garmin's own word on where that stands ("balanced", "unbalanced", "low"…). */
   hrvStatus: string | null;
   sleepSeconds: number | null;
+  /** When the night began and ended, in minutes from the day's midnight: −50 is ten past eleven the evening before. */
+  sleepStart: number | null;
+  sleepEnd: number | null;
   /** Garmin's sleep score, out of 100. */
   sleepScore: number | null;
   /** Beats a minute. */
@@ -158,6 +161,28 @@ export interface Reading {
   /** Body Battery at its fullest and emptiest that day, out of 100. */
   batteryHigh: number | null;
   batteryLow: number | null;
+}
+
+export const ACTIVITY_KINDS = ['run', 'ride', 'swim', 'walk', 'row', 'other'] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+
+/** A run, a ride, a swim or the like as the watch recorded it. Lifting is not among them: that is what the log is for. */
+export interface Activity {
+  /** Garmin's own number for it. */
+  id: string;
+  /** The calendar day it began on, where it was: "2026-12-01". */
+  day: string;
+  startedAt: number;
+  kind: ActivityKind;
+  /** On a treadmill, a trainer or in a pool. */
+  indoor: boolean;
+  seconds: number;
+  meters: number | null;
+  /** Beats a minute. */
+  averageHR: number | null;
+  /** Garmin's count of minutes at moderate and at vigorous effort. */
+  moderateMinutes: number | null;
+  vigorousMinutes: number | null;
 }
 
 /** One exercise the analyzer found in a video. */
@@ -210,6 +235,8 @@ export interface Settings {
   models: Record<ModelProvider, string>;
   /** Your own API key for each service. Kept in this browser only — a backup never contains them. */
   apiKeys: Record<ModelProvider, string>;
+  /** What a working set without an effort typed in is taken to have been, in RPE (see effort.ts). */
+  assumedRpe: number;
   /** Whether a workout is sent to each connected service as soon as it is finished. */
   autoExport: Record<ExportTarget, boolean>;
   /** How long the rest between sets is, in seconds; 0 switches the timer off. An exercise may have a length of its own. */
@@ -233,6 +260,8 @@ export interface Settings {
   readingsFetchedAt: number;
   /** The first day of a fetch that came back incomplete, to be asked for again; empty when nothing is missing. Stays here too. */
   readingsGapFrom: string;
+  /** Which READINGS_VERSION the readings were fetched for; behind it, everything recent is asked for once more. Stays here too. */
+  readingsVersion: number;
   /** When a backup was last downloaded in this browser, or restored into it; 0 when never. Like the code above, it stays here. */
   lastBackupAt: number;
   /** The reminder to download one keeps quiet until then (see backup.ts). Stays in this browser too. */
@@ -249,10 +278,19 @@ export interface AppState {
    * in this browser only: it is in no backup and goes to no account.
    */
   readings: Reading[];
+  /** The runs, rides and swims it recorded. The same goes for them. */
+  activities: Activity[];
   settings: Settings;
   /** Version of the built-in exercise list that has been added so far. */
   libraryVersion: number;
 }
+
+/** Until something else is chosen: a rep or two left, which is how most sets of ordinary training end. */
+export const ASSUMED_RPE = 8.5;
+
+/** An effort in RPE, from storage or a file; null for anything that isn't one on the half-step scale of 5 to 10. */
+export const effortRating = (value: unknown): number | null =>
+  (typeof value === 'number' && value >= 5 && value <= 10 ? Math.round(value * 2) / 2 : null);
 
 const perProvider = (read: (provider: ModelProvider) => string) =>
   Object.fromEntries(MODEL_PROVIDERS.map((provider) => [provider, read(provider)])) as Record<ModelProvider, string>;
@@ -264,6 +302,7 @@ export const defaultSettings = (): Settings => ({
   modelProvider: '',
   models: perProvider(() => ''),
   apiKeys: perProvider(() => ''),
+  assumedRpe: ASSUMED_RPE,
   autoExport: { strava: false, garmin: false },
   restSeconds: 120,
   restSound: true,
@@ -272,6 +311,7 @@ export const defaultSettings = (): Settings => ({
   garminKey: '',
   readingsFetchedAt: 0,
   readingsGapFrom: '',
+  readingsVersion: 0,
   lastBackupAt: 0,
   backupSnoozedUntil: 0,
 });
@@ -305,6 +345,7 @@ export function normalizeSettings(raw: unknown): Settings {
     modelProvider: (MODEL_PROVIDERS as readonly unknown[]).includes(stored.modelProvider) ? (stored.modelProvider as ModelProvider) : '',
     models: table(stored.models),
     apiKeys: table(stored.apiKeys),
+    assumedRpe: effortRating(stored.assumedRpe) ?? ASSUMED_RPE,
     autoExport: { strava: flags(stored.autoExport).strava === true, garmin: flags(stored.autoExport).garmin === true },
     // Settings from before the timer existed get it switched on, like a new browser.
     restSeconds: restLength(stored.restSeconds) ?? defaultSettings().restSeconds,
@@ -314,6 +355,7 @@ export function normalizeSettings(raw: unknown): Settings {
     garminKey: text(stored.garminKey),
     readingsFetchedAt: moment(stored.readingsFetchedAt),
     readingsGapFrom: text(stored.readingsGapFrom),
+    readingsVersion: moment(stored.readingsVersion),
     lastBackupAt: moment(stored.lastBackupAt),
     backupSnoozedUntil: moment(stored.backupSnoozedUntil),
   };
@@ -326,6 +368,7 @@ export function emptyState(): AppState {
     bodyWeights: [],
     videos: [],
     readings: [],
+    activities: [],
     settings: defaultSettings(),
     libraryVersion: 0,
   };

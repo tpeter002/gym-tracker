@@ -28,6 +28,7 @@ async function startWorkout(page: Page): Promise<void> {
 }
 
 test('a set better than any before is celebrated once, and marked on the finished workout', async ({ page }) => {
+  test.slow(); // it waits for notices to come and go, twenty seconds of it even on an idle computer
   await seed(page);
   await startWorkout(page);
   // The demo history's best bench press is 87.5 kg × 8.

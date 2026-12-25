@@ -7,9 +7,9 @@ import type { AppState } from './types';
 
 /** The database of the app used without an account. With one, each account has its own (see cloud/session.ts). */
 export const DB_NAME = 'gym-tracker';
-const COLLECTIONS = ['exercises', 'workouts', 'bodyWeights', 'videos', 'readings'] as const;
-/** 2 added the readings. */
-const VERSION = 2;
+const COLLECTIONS = ['exercises', 'workouts', 'bodyWeights', 'videos', 'readings', 'activities'] as const;
+/** 2 added the readings, 3 the activities. */
+const VERSION = 3;
 const META = 'meta';
 /** Only in an account's database: what the cloud is known to hold (see cloud/sync.ts). */
 const SYNC = 'sync';
@@ -61,17 +61,20 @@ export async function loadState(db: IDBDatabase): Promise<AppState> {
   const tx = db.transaction([...COLLECTIONS, META], 'readonly');
   const all = <T>(name: string) => done(tx.objectStore(name).getAll() as IDBRequest<T[]>);
   const meta = tx.objectStore(META);
-  const [exercises, workouts, bodyWeights, videos, readings, settings, libraryVersion] = await Promise.all([
+  const [exercises, workouts, bodyWeights, videos, readings, activities, settings, libraryVersion] = await Promise.all([
     all<AppState['exercises'][number]>('exercises'),
     all<AppState['workouts'][number]>('workouts'),
     all<AppState['bodyWeights'][number]>('bodyWeights'),
     all<AppState['videos'][number]>('videos'),
     all<AppState['readings'][number]>('readings'),
+    all<AppState['activities'][number]>('activities'),
     done(meta.get('settings') as IDBRequest<unknown>),
     done(meta.get('libraryVersion') as IDBRequest<number | undefined>),
   ]);
   return {
-    exercises, workouts, bodyWeights, videos, readings,
+    exercises, workouts, bodyWeights, videos, activities,
+    // Days kept before the hours of the night were fetched lack them.
+    readings: readings.map((reading) => ({ ...reading, sleepStart: reading.sleepStart ?? null, sleepEnd: reading.sleepEnd ?? null })),
     // What was saved by an earlier version of the app may lack newer settings.
     settings: normalizeSettings(settings),
     libraryVersion: libraryVersion ?? 0,

@@ -1,9 +1,11 @@
-"""Reads what a Garmin watch measured: sleep, overnight HRV, resting heart rate, stress and Body Battery.
+"""Reads what a Garmin watch measured: sleep, overnight HRV, resting heart rate, stress, Body Battery — and runs, rides and swims.
 
 Part of the analyzer service (analyzer.py mounts `router`). The app posts a
 span of days to /garmin/readings and gets back one record for each day the
-watch has something for. What the numbers mean is worked out in the app; this
-only fetches them and puts them into one plain shape.
+watch has something for, and one for each activity. What the numbers mean is
+worked out in the app; this only fetches them and puts them into one plain
+shape. Of an activity it passes on what the app reads — when, what kind, how
+long, how far, how hard — and leaves its name and places at Garmin.
 
 It uses Garmin's own Personal API, which is separate from the sign-in that
 connectors.py uses for sending workouts. A key made by hand in Garmin Connect
@@ -56,13 +58,13 @@ TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 KEY_ENV = "GARMIN_PERSONAL_API_KEY"
 KEY_PAGE = "connect.garmin.com/app/settings/personalApiToken"
 
-MAX_DAYS = 186  # the longest span the app may ask for: nine requests, with the token
+MAX_DAYS = 186  # the longest span the app may ask for
 A_DAY = datetime.timedelta(days=1)
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 # How often Garmin is asked, counted over every key this analyzer is given. The one figure anybody has
-# reported is a refusal after some 47 requests in a day; others got through hundreds. An ordinary day here
-# takes four to ten, a first fetch of four months seven.
+# reported is a refusal after some 47 requests in a day; others got through hundreds. An ordinary fetch here
+# takes five, a first fetch of four months eight to ten.
 MOST_REQUESTS = 30
 WINDOW = 24 * 3600
 PACE = 1.0  # seconds between two requests
@@ -273,11 +275,37 @@ def read_hrv(item: dict) -> dict:
     return {"hrv": number(item.get("lastNightAvg"), 5, 300), "hrv_status": status.strip().lower()[:40] if known else None}
 
 
+def wall_clock(value: Any) -> datetime.datetime | None:
+    """A "local" moment as the clock on the wall showed it. Garmin documents a date and time and has been seen to
+    send milliseconds, counted so that reading them as UTC gives the local time."""
+    try:
+        if isinstance(value, str) and not value.strip().isdigit():
+            return datetime.datetime.fromisoformat(value.strip()).replace(tzinfo=None)
+        if isinstance(value, (int, str)) and not isinstance(value, bool):
+            return datetime.datetime.fromtimestamp(int(value) / 1000, datetime.UTC).replace(tzinfo=None)
+    except (ValueError, OverflowError, OSError):
+        pass
+    return None
+
+
+def minutes_into(day: str, moment: datetime.datetime | None) -> int | None:
+    """Minutes from a day's midnight to a moment; below zero for the evening before."""
+    return None if moment is None else round((moment - datetime.datetime.fromisoformat(day)).total_seconds() / 60)
+
+
 def read_sleep(item: dict) -> dict:
+    # Garmin counts naps apart; a "night" of under an hour is one it failed to record.
+    seconds = number(item.get("sleepTimeSeconds"), 3600, 86_400)
+    start, end = (minutes_into(item["calendarDate"][:10], wall_clock(item.get(name)))
+                  for name in ("sleepStartTimestampLocal", "sleepEndTimestampLocal"))
+    # The two have to fit the night: it ends on its day, and is no shorter than the sleep in it.
+    fits = seconds is not None and start is not None and end is not None and (
+        -1440 < start < end < 1440 and end - start >= seconds / 60 - 5)
     return {
-        # Garmin counts naps apart; a "night" of under an hour is one it failed to record.
-        "sleep_seconds": number(item.get("sleepTimeSeconds"), 3600, 86_400),
+        "sleep_seconds": seconds,
         "sleep_score": number(at(item, "sleepScores", "overall", "value"), 0, 100),
+        "sleep_start": start if fits else None,
+        "sleep_end": end if fits else None,
     }
 
 
@@ -309,7 +337,47 @@ KINDS = (
     Kind("sleep", 31, lambda start, end: ("/sleep-service/sleep/dailySleepSummariesByDate", {"startDate": start, "endDate": end}), None, read_sleep),
     Kind("summary", MAX_DAYS, lambda start, end: ("/usersummary-service/v2/dailysummaries", {"startDate": start, "endDate": end}), "data", read_summary),
 )
-FIELDS = ("hrv", "hrv_status", "sleep_seconds", "sleep_score", "resting_hr", "stress", "battery_high", "battery_low")
+FIELDS = ("hrv", "hrv_status", "sleep_seconds", "sleep_score", "sleep_start", "sleep_end", "resting_hr", "stress", "battery_high", "battery_low")
+
+
+# Activities come newest first, a page at a time. Asked for more, others got back about 45.
+ACTIVITIES = "/activitylist-service/activities/search/activities"
+ACTIVITY_PAGE = 40
+MOST_PAGES = 5
+DAYS_A_PAGE = 45  # how many days one page is taken to cover when a fetch is planned
+
+
+def activity_address(start: str, end: str, offset: int = 0) -> tuple[str, dict[str, str]]:
+    # The legs of a multisport activity rather than the whole: each leg is a run, a ride or a swim of its own.
+    return ACTIVITIES, {"startDate": start, "endDate": end, "start": str(offset), "limit": str(ACTIVITY_PAGE), "excludeChildren": "false"}
+
+
+def read_activity(item: Any) -> dict | None:
+    """One activity, or None for what isn't one: a multisport whole, or a record without a time or a length."""
+    if not isinstance(item, dict) or item.get("isParent") is True:
+        return None
+    identity, day, kind = item.get("activityId"), item.get("startTimeLocal"), at(item, "activityType", "typeKey")
+    began = number(item.get("beginTimestamp"), 1e12, 1e13)
+    seconds = number(item.get("duration"), 60, 7 * 86_400)
+    if isinstance(identity, bool) or not isinstance(identity, (int, str)) or not isinstance(kind, str) or began is None or seconds is None:
+        return None
+    if not isinstance(day, str) or not DATE.match(day):
+        return None
+    return {
+        "id": str(identity)[:40],
+        "date": day[:10],
+        "started_at": int(began),
+        "type": re.sub(r"[^a-z0-9]+", "_", kind.lower()).strip("_")[:40],
+        "seconds": round(seconds),
+        "meters": number(item.get("distance"), 1, 2e6),
+        "average_hr": number(item.get("averageHR"), 25, 250),
+        "moderate_minutes": number(item.get("moderateIntensityMinutes"), 0, 10_080),
+        "vigorous_minutes": number(item.get("vigorousIntensityMinutes"), 0, 10_080),
+    }
+
+
+def pages_for(start: datetime.date, end: datetime.date) -> int:
+    return min(MOST_PAGES, 1 + (end - start).days // DAYS_A_PAGE)
 
 
 def day_records(kind: Kind, payload: Any) -> list[tuple[str, dict]]:
@@ -332,17 +400,44 @@ def spans(kind: Kind, start: datetime.date, end: datetime.date) -> Iterator[tupl
 
 def requests_for(key: str, start: datetime.date, end: datetime.date) -> int:
     """How many requests reading these days takes."""
-    return sum(1 for kind in KINDS for _ in spans(kind, start, end)) + (0 if held_token(key) else 1)
+    return sum(1 for kind in KINDS for _ in spans(kind, start, end)) + pages_for(start, end) + (0 if held_token(key) else 1)
 
 
-def read_days(session: Session, start: datetime.date, end: datetime.date) -> tuple[list[dict], list[str]]:
-    """One record per day that has anything, oldest first, and what couldn't be read."""
+class Found(NamedTuple):
+    """What was read for a span of days, and what couldn't be."""
+
+    days: list[dict]
+    activities: list[dict]
+    activities_since: str | None  # the day from which on every activity is among them; None when they couldn't be read
+    problems: list[str]
+
+
+def read_activities(session: Session, start: datetime.date, end: datetime.date, into: dict[str, dict]) -> str:
+    """Puts the activities into `into` as their pages come in. Returns the day from which on they are all there: the
+    first one asked for, or a later one when there were more than fit the pages this asks for."""
+    first, last = start.isoformat(), end.isoformat()
+    oldest = last
+    for page in range(MOST_PAGES):
+        payload = session.get(*activity_address(first, last, page * ACTIVITY_PAGE))
+        if payload is not None and not isinstance(payload, list):
+            raise GarminRefusal(502, "Garmin's answer isn't in the form it documents.")
+        for activity in filter(None, map(read_activity, payload or [])):
+            oldest = min(oldest, activity["date"])
+            if first <= activity["date"] <= last:
+                into[activity["id"]] = activity
+        if len(payload or []) < ACTIVITY_PAGE:
+            return first
+    return (datetime.date.fromisoformat(oldest) + A_DAY).isoformat()
+
+
+def read_span(session: Session, start: datetime.date, end: datetime.date) -> Found:
+    """One record per day that has anything and one per activity, oldest first, and what couldn't be read."""
     days: dict[str, dict] = {}
     problems: list[str] = []
     refusal: GarminRefusal | None = None
+    hopeless = False  # once Garmin turns a request away for good, the rest would be turned away the same way
     for kind in KINDS:
         found: dict[str, dict] = {}
-        hopeless = False
         try:
             for span in spans(kind, start, end):
                 for day, item in day_records(kind, session.get(*kind.address(*span))):
@@ -354,17 +449,25 @@ def read_days(session: Session, start: datetime.date, end: datetime.date) -> tup
         except GarminRefusal as error:
             refusal = refusal or error
             problems.append(f"{kind.name}: {error.message}")
-            hopeless = error.status in (401, 429)  # the rest would be turned away the same way
+            hopeless = error.status in (401, 429)
         for day, values in found.items():
             if start.isoformat() <= day <= end.isoformat():
                 days.setdefault(day, {}).update(values)
         if hopeless:
             break
+    activities: dict[str, dict] = {}
+    since = None
+    if not hopeless:
+        try:
+            since = read_activities(session, start, end, activities)
+        except GarminRefusal as error:
+            refusal = refusal or error
+            problems.append(f"activities: {error.message}")
     read = [{"date": day, **{name: values.get(name) for name in FIELDS}} for day, values in sorted(days.items())
             if any(value is not None for value in values.values())]
-    if not read and refusal:
+    if not read and not activities and refusal:
         raise refusal
-    return read, problems
+    return Found(read, sorted(activities.values(), key=lambda activity: activity["started_at"]), since, problems)
 
 
 def own_key(request_key: str | None) -> str:
@@ -385,11 +488,11 @@ def garmin_readings(request: ReadingsRequest) -> dict:
     try:
         make_sure_of_room(requests_for(key, start, end))  # all of it or none: half a fetch is a request wasted
         with http_client() as client:
-            days, problems = read_days(Session(client, key), start, end)
+            found = read_span(Session(client, key), start, end)
     except GarminRefusal as error:
         raise HTTPException(error.status, error.message) from error
     used = len(asked_lately(jsonstore.read(STORE), time.time()))
-    return {"days": days, "problems": problems, "requests": {"used": used, "limit": MOST_REQUESTS}}
+    return {**found._asdict(), "requests": {"used": used, "limit": MOST_REQUESTS}}
 
 
 # --- looking at what an account really returns ----------------------------------
@@ -416,12 +519,17 @@ def print_shapes(days: int = 7) -> None:
             session = Session(client, key)
         except GarminRefusal as error:
             raise SystemExit(error.message) from error
-        for kind in KINDS:
-            path, params = kind.address(start.isoformat(), end.isoformat())
-            print(f"\n== {kind.name}: GET {path}")
+        for kind in (*KINDS, None):  # None: the activities, which are not one record a day
+            address = kind.address if kind else activity_address
+            path, params = address(start.isoformat(), end.isoformat())
+            print(f"\n== {kind.name if kind else 'activities'}: GET {path}")
             try:
                 payload = session.get(path, params)
                 print(json.dumps(shape(payload), indent=2))
+                if kind is None:
+                    found = [activity for activity in map(read_activity, payload or []) if activity]
+                    print(f"   activities understood: {len(found)}")
+                    continue
                 records = day_records(kind, payload)
             except GarminRefusal as error:
                 print(f"   refused: {error.message}")

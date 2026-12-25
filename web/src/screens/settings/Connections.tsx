@@ -90,6 +90,7 @@ export function Connections({ settings }: { settings: SettingsValues }) {
         title="Garmin Connect"
         footer={
           <>
+            Only for sending workouts: reading sleep and HRV needs just the key under Garmin readings.
             A workout is uploaded as a strength activity with its exercises, sets, reps and weights. Garmin has no official way for a personal app
             to add activities, so this signs in like the Garmin Connect website does, through an unofficial library that can stop working. Your
             password is used once and isn't stored.

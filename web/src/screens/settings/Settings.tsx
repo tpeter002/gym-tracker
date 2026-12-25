@@ -179,9 +179,10 @@ export function Settings({ state }: { state: AppState }) {
 
       <VideoModel settings={settings} checked={checked} />
 
-      <Connections settings={settings} />
-
+      {/* Above the Garmin Connect sign-in, which is for sending workouts: whoever comes with a key should meet its field first. */}
       <GarminReadings state={state} checked={checked} />
+
+      <Connections settings={settings} />
 
       {backup && (
         <ConfirmDialog

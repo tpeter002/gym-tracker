@@ -86,6 +86,20 @@ test('fetching by hand asks only for the days around the newest one held', async
   expect(second.start > first.start).toBe(true); // not the four months of the first time
 });
 
+test('the field for the key comes before the Garmin Connect sign-in, which says it is not needed for readings', async ({ page }) => {
+  await mockReadings(page);
+  await page.route('**/connections', (route) => route.fulfill({
+    json: { strava: { configured: false, connected: false, account: null }, garmin: { configured: true, connected: false, account: null } },
+  }));
+  await seed(page);
+  await page.goto('/#/settings');
+  const signIn = page.getByRole('region', { name: 'Garmin Connect' });
+  await expect(signIn).toContainText('reading sleep and HRV needs just the key under Garmin readings');
+  const key = await settings(page).getByLabel('Garmin key').boundingBox();
+  const password = await signIn.getByLabel('Garmin password').boundingBox();
+  expect(key!.y).toBeLessThan(password!.y);
+});
+
 test('a key Garmin refuses is said to be refused, and nothing is kept', async ({ page }) => {
   const mock = await mockReadings(page);
   mock.answer = { status: 401, json: { detail: "Garmin didn't accept the key. It may have expired: make a new one at connect.garmin.com/app/settings/personalApiToken." } };

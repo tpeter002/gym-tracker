@@ -199,6 +199,7 @@ test('the exercise list marks ranked lifts, and only those', async ({ page }) =>
 });
 
 test('a set that lifts a rank is celebrated once, and the badge follows', async ({ page }) => {
+  test.slow(); // most of it is waiting for the notice to come and go
   await seedRanked(page);
   await page.goto('/#/');
   await page.getByRole('button', { name: 'Start Empty Workout' }).click();

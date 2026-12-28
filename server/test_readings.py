@@ -161,6 +161,7 @@ def test_a_day_is_one_record_with_what_each_answer_holds(garmin, api):
         "resting_hr": 51,
         "stress": 30,
         "battery_high": 88, "battery_low": 20,
+        "steps": 8000,
     }
 
 
@@ -216,7 +217,9 @@ def test_values_that_cannot_be_true_are_dropped():
     assert readings.read_sleep({"calendarDate": "2026-12-01", "sleepTimeSeconds": 90_000, "sleepScores": None}) == {
         "sleep_seconds": None, "sleep_score": None, "sleep_start": None, "sleep_end": None}
     assert readings.read_summary({"heartRate": {"restingValue": 400}, "stress": {"avgLevel": -1}, "bodyBattery": None}) == {
-        "resting_hr": None, "stress": None, "battery_high": None, "battery_low": None}
+        "resting_hr": None, "stress": None, "battery_high": None, "battery_low": None, "steps": None}
+    assert readings.read_summary({"movement": {"steps": {"goal": 9000, "value": 0}}})["steps"] is None  # the watch was not worn
+    assert readings.read_summary({"movement": {"steps": 8000}})["steps"] is None
 
 
 def test_a_nap_does_not_take_the_place_of_the_night(garmin, api, monkeypatch):
@@ -544,7 +547,7 @@ def test_printing_the_shapes_asks_each_address_and_prints_no_reading(garmin, mon
     for kind in ("hrv", "sleep", "summary", "activities"):
         assert f"== {kind}: GET " in printed
     assert "values understood: hrv, hrv_status" in printed
-    assert "values understood: battery_high, battery_low, resting_hr, stress" in printed
+    assert "values understood: battery_high, battery_low, resting_hr, steps, stress" in printed
     assert len(garmin.requests) == 5
     assert "activities understood: 1" in printed
     assert '"lastNightAvg": "int"' in printed

@@ -1,4 +1,4 @@
-"""Reads what a Garmin watch measured: sleep, overnight HRV, resting heart rate, stress, Body Battery — and runs, rides and swims.
+"""Reads what a Garmin watch measured: sleep, overnight HRV, resting heart rate, stress, Body Battery, steps — and runs, rides and swims.
 
 Part of the analyzer service (analyzer.py mounts `router`). The app posts a
 span of days to /garmin/readings and gets back one record for each day the
@@ -316,6 +316,7 @@ def read_summary(item: dict) -> dict:
         "stress": number(at(item, "stress", "avgLevel"), 1, 100),
         "battery_high": number(at(item, "bodyBattery", "maxValue"), 0, 100),
         "battery_low": number(at(item, "bodyBattery", "minValue"), 0, 100),
+        "steps": number(at(item, "movement", "steps", "value"), 1, 200_000),
     }
 
 
@@ -329,7 +330,7 @@ class Kind(NamedTuple):
     read: Callable[[dict], dict]
 
 
-# Three requests cover everything: the daily summary holds stress and Body Battery too, which have addresses
+# Three requests cover everything: the daily summary holds stress, Body Battery and steps too, which have addresses
 # of their own that needn't be asked. Garmin allows a month of sleep at a time and a year of summaries; it names
 # no longest span for HRV (others have asked for a year).
 KINDS = (
@@ -337,7 +338,7 @@ KINDS = (
     Kind("sleep", 31, lambda start, end: ("/sleep-service/sleep/dailySleepSummariesByDate", {"startDate": start, "endDate": end}), None, read_sleep),
     Kind("summary", MAX_DAYS, lambda start, end: ("/usersummary-service/v2/dailysummaries", {"startDate": start, "endDate": end}), "data", read_summary),
 )
-FIELDS = ("hrv", "hrv_status", "sleep_seconds", "sleep_score", "sleep_start", "sleep_end", "resting_hr", "stress", "battery_high", "battery_low")
+FIELDS = ("hrv", "hrv_status", "sleep_seconds", "sleep_score", "sleep_start", "sleep_end", "resting_hr", "stress", "battery_high", "battery_low", "steps")
 
 
 # Activities come newest first, a page at a time. Asked for more, others got back about 45.

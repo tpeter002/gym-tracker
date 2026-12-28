@@ -21,7 +21,7 @@ const HOURS = 3600;
 
 type Values = Partial<Omit<Reading, 'id'>>;
 const blank: Omit<Reading, 'id'> = {
-  hrv: null, hrvStatus: null, sleepSeconds: null, sleepStart: null, sleepEnd: null, sleepScore: null, restingHR: null, stress: null, batteryHigh: null, batteryLow: null,
+  hrv: null, hrvStatus: null, sleepSeconds: null, sleepStart: null, sleepEnd: null, sleepScore: null, restingHR: null, stress: null, batteryHigh: null, batteryLow: null, steps: null,
 };
 /** The reading of the day `daysAgo` before today. */
 const day = (daysAgo: number, values: Values): Reading => ({ id: dayFromIndex(TODAY - daysAgo), ...blank, ...values });

@@ -61,14 +61,26 @@ describe('the rest timer', () => {
 });
 
 describe('its settings', () => {
-  it('start at two minutes with the sound on', () => {
-    expect(defaultSettings()).toMatchObject({ restSeconds: 120, restSound: true });
-    expect(REST_CHOICES).toContain(120);
+  it('start at three minutes, five after compound lifts, with the sound on', () => {
+    expect(defaultSettings()).toMatchObject({ restSeconds: 180, compoundRestSeconds: 300, restSound: true });
+    expect(REST_CHOICES).toEqual(expect.arrayContaining([180, 300]));
     expect(REST_CHOICES[0]).toBe(0); // "Off" is one of the choices
   });
 
   it('are on for settings saved before the timer existed', () => {
-    expect(normalizeSettings({ unit: 'lb' })).toMatchObject({ restSeconds: 120, restSound: true });
+    expect(normalizeSettings({ unit: 'lb' })).toMatchObject({ restSeconds: 180, compoundRestSeconds: 300, restSound: true });
+  });
+
+  it('move on from the old two minutes, but not from a length someone chose', () => {
+    const read = (stored: object) => {
+      const { restSeconds, compoundRestSeconds } = normalizeSettings(stored);
+      return [restSeconds, compoundRestSeconds];
+    };
+    expect(read({ restSeconds: 120 })).toEqual([180, 300]); // the default from before there were two
+    expect(read({ restSeconds: 90 })).toEqual([90, 90]); // it went for every lift, and still does
+    expect(read({ restSeconds: 0 })).toEqual([0, 300]); // off, with a length for when it is switched on
+    expect(read({ restSeconds: 120, compoundRestSeconds: 240 })).toEqual([120, 240]); // two minutes chosen since
+    expect(read({ restSeconds: 60, compoundRestSeconds: 'long' })).toEqual([60, 60]);
   });
 
   it('keep what was chosen, including off and silent', () => {
@@ -76,9 +88,9 @@ describe('its settings', () => {
     expect(normalizeSettings({ restSeconds: 45.4 }).restSeconds).toBe(45);
   });
 
-  it('read nonsense as the usual two minutes', () => {
+  it('read nonsense as the usual length', () => {
     for (const stored of ['90', -5, 1e9, Number.NaN, null]) {
-      expect(normalizeSettings({ restSeconds: stored }).restSeconds).toBe(120);
+      expect(normalizeSettings({ restSeconds: stored }).restSeconds).toBe(180);
     }
     expect(normalizeSettings({ restSound: 'no' }).restSound).toBe(true);
   });
@@ -93,12 +105,16 @@ describe('an exercise with a rest length of its own', () => {
   }
 
   it('rests as long as Settings say until it is given one', () => {
-    const { state, squat } = library();
+    const { state, squat, curl } = library();
     expect('restSeconds' in squat).toBe(false);
-    expect(restFor(squat, state.settings)).toBe(120);
-    state.settings.restSeconds = 90;
-    expect(restFor(squat, state.settings)).toBe(90);
+    expect(restFor(squat, state.settings)).toBe(300); // a compound lift
+    expect(restFor(curl, state.settings)).toBe(180);
+    Object.assign(state.settings, { restSeconds: 90, compoundRestSeconds: 240 });
+    expect(restFor(squat, state.settings)).toBe(240);
+    expect(restFor(curl, state.settings)).toBe(90);
     expect(restFor(undefined, state.settings)).toBe(90); // an exercise deleted since
+    state.settings.restSeconds = 0; // off is off for all of them
+    expect(restFor(squat, state.settings)).toBe(0);
   });
 
   it('keeps its own length whatever Settings say, and none at all when that is 0', () => {
@@ -116,7 +132,7 @@ describe('an exercise with a rest length of its own', () => {
     setExerciseRest(state, squat.id, 240);
     setExerciseRest(state, squat.id, null);
     expect('restSeconds' in squat).toBe(false);
-    expect(restFor(squat, state.settings)).toBe(120);
+    expect(restFor(squat, state.settings)).toBe(300);
     setExerciseRest(state, 'no-such-exercise', 60); // nothing to give it to
     setExerciseRest(state, squat.id, 44.6);
     expect(squat.restSeconds).toBe(45);

@@ -122,13 +122,14 @@ processor and graphics chip.
   the files add to what the browser stores for offline use, the camera needs the https address,
   and tests need recorded sequences of points rather than a camera.
 
-## Garmin: the watch's data — sleep, HRV, resting heart rate and cardio are built
+## Garmin: the watch's data — sleep, HRV, resting heart rate, cardio and steps are built
 
 The Analysis tab shows what a Garmin watch measured and says what it means for lifting, each line
 with its source (the web README has the rules under "Analysis" and "Recovery"; the analyzer's README
 has how the key is made). It reads with Garmin's own Personal API, through the analyzer.
 
-Sleep, HRV and resting heart rate have been read from a real account; **activities have not yet** —
+Sleep, HRV and resting heart rate have been read from a real account; **activities and steps have not
+yet** —
 `uv run server/analyzer.py --garmin-shapes` shows whether a real account's answers follow the
 specification on Garmin's documentation page. Garmin has request limits and publishes no figure, so the analyzer stops at 30 a day
 (its README has the reasoning). Whatever is added below has to fit under that.
@@ -137,11 +138,11 @@ specification on Garmin's documentation page. Garmin has request limits and publ
 
 - *A workout's heart rate:* average, peak and calories, and the curve with the sets marked on it —
   from the activity the watch recorded over the same time. The Personal API lists activities and
-  hands out their FIT files. **The app does not record when a set was ticked** (the FIT file it
-  sends to Garmin spreads the sets evenly over the workout); marking sets on a curve needs that
-  moment, and past workouts will never have it — so recording it is worth doing before the rest.
+  hands out their FIT files. When a set was ticked is recorded since December 2026 (`doneAt`), which
+  marking sets on a curve needs; workouts from before that, and imported ones, don't have it. The FIT
+  file sent to Garmin still spreads the sets evenly over the workout and could use those moments.
 - *Runs, rides and swims on the History calendar,* next to the gym days. They are fetched and shown
-  under Analysis → Cardio, not on the calendar.
+  under Analysis → Cardio and Steps, not on the calendar.
 - *Body weight* from Garmin Connect, if weigh-ins are kept there (the Personal API reads them).
 - *One activity or two.* If the watch records the session as well, sending the app's file leaves two
   activities in Garmin Connect. The other way round — writing the app's sets onto the watch's
@@ -159,6 +160,13 @@ specification on Garmin's documentation page. Garmin has request limits and publ
   Garmin Connect everything but HRV), but a web page cannot read Health — the iPhone app could.
 - *Heart rate live, during a workout:* not from a web page on an iPhone, as far as known (its
   browser has no Bluetooth for pages). The iPhone app could listen to the watch's broadcast.
+
+## Food — not now
+
+Protein and energy are what the research ties most closely to muscle gained beside the training itself,
+and the app knows nothing of them. The smallest useful version: grams of protein a day against body
+weight, typed in or read from another app. Put off by the owner in December 2026. Decided against at
+the same time: showing the watch's VO2max.
 
 ## Others
 

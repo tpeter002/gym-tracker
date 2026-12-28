@@ -26,8 +26,11 @@ What it does that the iPhone app doesn't yet:
 - **Personal bests** celebrated as they happen — see [Personal bests](#personal-bests).
 - **A note when an exercise has stopped going up** — see [Standing still](#standing-still).
 - **A calendar** on the History tab — see [Calendar](#calendar).
-- **Analysis**: what the log and a Garmin watch add up to — sets per muscle, effort, stalled lifts, body
-  weight, recovery and cardio, each line with the study it rests on — see [Analysis](#analysis).
+- **Analysis**: what the log and a Garmin watch add up to — sets per muscle, effort, load and rest,
+  stalled lifts, body weight, recovery, cardio and steps, each line with the study it rests on — see
+  [Analysis](#analysis).
+- **A short workout** for a busy week, and **notes on lifts** that training studies found to differ —
+  see [Short workout](#short-workout) and [Notes on lifts](#notes-on-lifts).
 - **Sharing from other apps** without a share extension — see
   [Sharing from Instagram, TikTok or YouTube](#sharing-from-instagram-tiktok-or-youtube).
 - **Choosing the model** that names a video's exercises, per browser — see [Saving videos](#saving-videos).
@@ -166,9 +169,11 @@ the same menu; deleting the workout removes the routine with it.
 
 Ticking a set off starts a countdown beside **Finish**. A tap on it adds 30 seconds or skips it; when
 it runs out it says "Rest over" for a few seconds and goes away. **Settings → Rest between sets**
-sets its length (two minutes unless changed), switches it off, and switches its sound.
+sets its length — three minutes unless changed, and five after compound lifts, the ones that use
+several joints — switches it off, and switches its sound. Which lifts are compound goes by the
+exercise's name (`isCompound` in `src/lib/exercises.ts`).
 
-An exercise can have a length of its own — a heavy squat wants longer than a curl. In a running
+An exercise can have a length of its own. In a running
 workout it is **Rest Between Sets…** in the exercise's menu (•••); it is also in the exercise's
 editor, and shown on its page. It is kept with the exercise, so every later workout rests as long
 after it. **Off** gives that exercise no rest at all, and an exercise given a length keeps its rest
@@ -226,10 +231,33 @@ own page, with the date of the last step up.
 - The note leads to **Analysis → Stalled Lifts**, which shows what changed along with it — see
   [Analysis](#analysis).
 
+## Short workout
+
+For a week with time for one session, the Workout tab offers a **Short Workout** (`src/lib/short.ts`):
+the fewest of your own lifts that cover every muscle you have been training, six at most, two sets
+each. In a review of the research, younger adults kept their strength and size for up to 32 weeks on
+one session a week and one set per exercise as long as the weight stayed the same; older ones may
+need more to keep their size. One lift stands for a muscle here, where the studies mostly had several, hence two sets.
+
+- Only lifts done in at least two sessions of the last eight weeks are considered. A muscle counts as
+  covered by the lift filed under it, and half by one that helps; core and forearms get no lift of
+  their own.
+- Each time the lift that adds the most is taken; of two that add the same, the one done more often,
+  or else the compound one.
+- It is offered when that comes to three lifts or more and no workout is running.
+
+## Notes on lifts
+
+Where a training study found a real difference between two ways of working the same muscle — seated
+and lying leg curls, for instance — both exercises say so: in full on their page, and in one line in a
+running workout until the first set is ticked (`src/lib/variants.ts`). Only studies that trained people
+for weeks and measured the muscle count, not readings of muscle activity, and a pair that came out
+the same gets no note. Each is a single small study and marked as thin evidence.
+
 ## Analysis
 
 The **Analysis** tab reads the log and a Garmin watch's readings together and says what they mean, in
-six areas. Each has a line on the tab itself and a page behind it. One rule holds for all of them:
+seven areas. Each has a line on the tab itself and a page behind it. One rule holds for all of them:
 **what the app says rests on published research**, with the source linked beside it, and is marked
 *thin evidence* where the studies are few, small or about other people than lifters. The sources are
 in one place, `src/lib/sources.ts`; each area's thresholds are at the top of its file in `src/lib`.
@@ -248,18 +276,27 @@ medical advice.
 - **Effort** (`effort.ts`): how close to failure sets end. A set without an RPE counts as **8.5** — an
   assumption, said to be one, and changeable on the page. A set to failure is never assumed: only what
   was typed in as RPE 10 (0 RIR) counts.
+- **Load and Rest** (`load.ts`): both are about the strength of a lift; size goes by the weekly sets of
+  the muscle, whichever lifts they come from. A set is *heavy* from 80% of the lift's max on, which is
+  estimated from its best set of the twelve weeks up to that session. Rests are measured from one tick
+  to the next in workouts logged as they happen, warm-ups aside; gaps under 20 seconds or over 15
+  minutes are not taken for rests, and nothing is said before there are eight. Under two minutes on
+  compound lifts, or one on the others, is pointed out as thin evidence. A long rest never is.
 - **Stalled Lifts** (`plateaus.ts`): for each exercise that has [stood still](#standing-still), what
-  changed along with it — its sets and sessions, all the sets for the muscle, sets to failure, sleep,
-  HRV, body weight, cardio — since the last step up against as long a time before it (twelve weeks
-  at most). It is what went together, not what caused it, and is worded that way.
+  changed along with it — its sets and sessions, all the sets for the muscle, how many were heavy, its
+  place in the session, sets to failure, sleep, HRV, body weight, cardio — since the last step up against as long a time before it (twelve weeks
+  at most). It is what went together, not what caused it, and is worded that way. A lift that always
+  comes in the last third of the session is told so, though that is no change.
 - **Body Weight** (`bodyweight.ts`): weigh-ins, how fast they move, and the lifts beside them. Lifts are
   compared by the median of their sessions' best sets, for exercises done at least twice in both
   stretches. Pull-ups, dips and the like are left out: the log has only the weight added to the body.
 - **Recovery** — [below](#recovery).
-- **Cardio** (`cardio.ts`): runs, rides, swims, walks and rowing the watch recorded, against the WHO's
+- **Cardio and Steps** (`cardio.ts`): runs, rides, swims, walks and rowing the watch recorded, against the WHO's
   150 to 300 minutes a week (a vigorous minute counts as two); how many came within three hours of
   lifting; and how the lifts went the day after. Strength training, yoga and climbing recorded by the
-  watch are not counted.
+  watch are not counted. Steps are the average of the last four weeks without today, from seven days
+  with a count on: under 5,000 is pointed out, because the curve of steps against the risk of dying
+  bends between about 5,000 and 7,000. That is about health, from studies that only watched people.
 
 ## Recovery
 
@@ -271,7 +308,7 @@ fetches by itself when it is opened within reach of the analyzer: the last four 
 time, the days around the newest one after that. Garmin limits how often it may be asked, so once
 last night's sleep has arrived it doesn't ask again until the next day, and until then every four
 hours at most; the analyzer has a ceiling of its own on top. A browser that already had readings when
-the app learned to read activities and bedtimes goes back over the four months once more.
+the app learned to read activities, bedtimes or steps goes back over the four months once more.
 
 The rules (`src/lib/recovery.ts`):
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { exportBackup, parseBackup } from '../../src/lib/backup';
 import { seedLibrary } from '../../src/lib/exercises';
 import { emptyState } from '../../src/lib/types';
 import type { AppState, Workout } from '../../src/lib/types';
@@ -29,6 +30,22 @@ function threeSessions(): { state: AppState; workouts: Workout[] } {
   }
   return { state, workouts: state.workouts };
 }
+
+describe('when a set was done', () => {
+  it('goes with the tick, moves with the workout, and is kept in a backup', () => {
+    const { state, workouts } = threeSessions();
+    const { id, entries: [entry] } = workouts[0];
+    updateSet(state, id, entry.id, 'set-0', { doneAt: MONDAY + 600_000 });
+    setWorkoutTimes(state, id, { startedAt: MONDAY + HOUR });
+    expect(entry.sets[0].doneAt).toBe(MONDAY + HOUR + 600_000);
+    const file = exportBackup(state, MONDAY);
+    expect(parseBackup(file).state.workouts.find((workout) => workout.id === id)!.entries[0].sets[0].doneAt).toBe(MONDAY + HOUR + 600_000);
+    expect('doneAt' in parseBackup(file).state.workouts.find((workout) => workout.id !== id)!.entries[0].sets[0]).toBe(false);
+
+    updateSet(state, id, entry.id, 'set-0', { isDone: false });
+    expect('doneAt' in entry.sets[0]).toBe(false);
+  });
+});
 
 describe('"last time", seen from a workout that is not the newest', () => {
   it('is the session before it, not itself and not a later one', () => {

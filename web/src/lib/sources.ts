@@ -154,6 +154,86 @@ export const SOURCES = {
     cite: 'Huiberts et al. 2024, Sports Medicine — Concurrent strength and endurance training: impact of sex and training status (59 studies, 1,346 people)',
     url: 'https://doi.org/10.1007/s40279-023-01943-9',
   },
+  currier2023: {
+    cite: 'Currier et al. 2023, Br J Sports Med — Resistance training prescription for muscle strength and hypertrophy (network meta-analysis, 178 strength studies)',
+    url: 'https://doi.org/10.1136/bjsports-2023-106807',
+  },
+  lopez2021: {
+    cite: 'Lopez et al. 2021, Med Sci Sports Exerc — Resistance training load effects on muscle hypertrophy and strength gain (28 studies, sets to failure)',
+    url: 'https://doi.org/10.1249/mss.0000000000002585',
+  },
+  grgic2018: {
+    cite: 'Grgic et al. 2018, Sports Medicine — Effects of rest interval duration in resistance training on measures of muscular strength (23 studies, 491 people)',
+    url: 'https://doi.org/10.1007/s40279-017-0788-x',
+  },
+  schoenfeld2016: {
+    cite: 'Schoenfeld et al. 2016, J Strength Cond Res — Longer interset rest periods enhance muscle strength and hypertrophy (21 trained men)',
+    url: 'https://doi.org/10.1519/jsc.0000000000001272',
+  },
+  singer2024: {
+    cite: 'Singer et al. 2024, Frontiers in Sports and Active Living — Give it a rest: inter-set rest interval duration and muscle hypertrophy (9 studies)',
+    url: 'https://doi.org/10.3389/fspor.2024.1429789',
+  },
+  men2026: {
+    cite: 'Men et al. 2026, Frontiers in Physiology — Longer versus shorter interset rest for strength adaptation (21 trials)',
+    url: 'https://doi.org/10.3389/fphys.2026.2032957',
+  },
+  nunes2021: {
+    cite: 'Nunes et al. 2021, Eur J Sport Sci — What influence does resistance exercise order have on strength gains and hypertrophy? (11 studies)',
+    url: 'https://doi.org/10.1080/17461391.2020.1733672',
+  },
+  spiering2021: {
+    cite: 'Spiering et al. 2021, J Strength Cond Res — Maintaining physical performance: the minimal dose of exercise needed (narrative review)',
+    url: 'https://doi.org/10.1519/jsc.0000000000003964',
+  },
+  ding2025: {
+    cite: 'Ding et al. 2025, Lancet Public Health — Daily steps and health outcomes in adults (57 studies)',
+    url: 'https://doi.org/10.1016/s2468-2667(25)00164-1',
+  },
+  paluch2022: {
+    cite: 'Paluch et al. 2022, Lancet Public Health — Daily steps and all-cause mortality (15 cohorts, 47,471 people)',
+    url: 'https://doi.org/10.1016/s2468-2667(21)00302-9',
+  },
+  maeo2021: {
+    cite: 'Maeo et al. 2021, Med Sci Sports Exerc — Hamstrings hypertrophy after training at long versus short muscle lengths (20 people, 12 weeks)',
+    url: 'https://doi.org/10.1249/mss.0000000000002523',
+  },
+  maeo2023: {
+    cite: 'Maeo et al. 2023, Eur J Sport Sci — Triceps hypertrophy after elbow extensions in the overhead versus neutral arm position (21 people, 12 weeks)',
+    url: 'https://doi.org/10.1080/17461391.2022.2100279',
+  },
+  kinoshita2023: {
+    cite: 'Kinoshita et al. 2023, Frontiers in Physiology — Calf hypertrophy after standing versus seated calf raises (14 untrained adults, 12 weeks)',
+    url: 'https://doi.org/10.3389/fphys.2023.1272106',
+  },
+  kubo2019: {
+    cite: 'Kubo et al. 2019, Eur J Appl Physiol — Effects of squat training with different depths on lower limb muscle volumes (17 men, 10 weeks)',
+    url: 'https://doi.org/10.1007/s00421-019-04181-y',
+  },
+  plotkin2023: {
+    cite: 'Plotkin et al. 2023, Frontiers in Physiology — Hip thrust and back squat training and gluteus hypertrophy (34 untrained people, 9 weeks)',
+    url: 'https://doi.org/10.3389/fphys.2023.1279170',
+  },
+  larsen2025: {
+    cite: 'Larsen et al. 2025, J Sports Sci — Hip flexion angle and quadriceps hypertrophy in the leg extension (22 untrained men, 10 weeks)',
+    url: 'https://doi.org/10.1080/02640414.2024.2444713',
+  },
+  kassiano2026: {
+    cite: 'Kassiano et al. 2026, J Strength Cond Res — Hypertrophy and strength after back squats and leg extensions (63 untrained women, 8 weeks)',
+    url: 'https://doi.org/10.1519/jsc.0000000000005338',
+  },
+  chaves2020: {
+    cite: 'Chaves et al. 2020, Int J Exerc Sci — Effects of horizontal and incline bench press (47 untrained men, 8 weeks)',
+    url: 'https://doi.org/10.70252/fdnb1158',
+  },
+  kobayashi2026: {
+    cite: 'Kobayashi et al. 2026, J Sports Sci — Elbow flexor hypertrophy after incline versus preacher curls (21 untrained adults, 12 weeks)',
+    url: 'https://doi.org/10.1080/02640414.2026.2741751',
+  },
+  varovic2025: {
+    cite: 'Varovic et al. 2025, Int J Sports Med — Does muscle length influence regional hypertrophy? (12 studies)',
+    url: 'https://doi.org/10.1055/a-2615-4935',
+  },
 } as const;
 export type SourceId = keyof typeof SOURCES;
 

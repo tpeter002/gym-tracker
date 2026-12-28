@@ -1,6 +1,7 @@
 import { weightStatements, weighInsNote } from './bodyweight';
-import { cardioStatements } from './cardio';
+import { cardioStatements, stepStatements } from './cardio';
 import { effort, effortStatements } from './effort';
+import { loadStatements } from './load';
 import { plateaus, plateauStatements } from './plateaus';
 import { headline, statements } from './recovery';
 import { watched } from './sources';
@@ -10,7 +11,7 @@ import { volume, volumeStatements } from './volume';
 
 // The Analysis tab: every area in a line, and what in any of them is worth a look.
 
-export type AreaId = 'volume' | 'effort' | 'plateaus' | 'weight' | 'recovery' | 'cardio';
+export type AreaId = 'volume' | 'effort' | 'load' | 'plateaus' | 'weight' | 'recovery' | 'cardio';
 
 export interface Area {
   id: AreaId;
@@ -28,12 +29,13 @@ export function areas(state: AppState, now = Date.now()): Area[] {
   return [
     area('volume', 'Sets per Muscle', volumeStatements(volume(state, now))),
     area('effort', 'Effort', effortStatements(effort(state, now), state.settings.effort)),
+    area('load', 'Load and Rest', loadStatements(state, now)),
     area('plateaus', 'Stalled Lifts', plateauStatements(plateaus(state, now))),
     area('weight', 'Body Weight', weightStatements(state, now), weighInsNote(state.bodyWeights)),
     area('recovery', 'Recovery', readings, headline(readings) ?? readings[0]?.title ?? 'Sleep, HRV and resting heart rate from a Garmin watch'),
     // Without a watch, that it recorded nothing is no news.
     watchUsed
-      ? area('cardio', 'Cardio', cardioStatements(state, now))
-      : area('cardio', 'Cardio', [], 'Runs, rides and swims from a Garmin watch'),
+      ? area('cardio', 'Cardio and Steps', [...cardioStatements(state, now), ...stepStatements(state.readings, now)])
+      : area('cardio', 'Cardio and Steps', [], 'Runs, rides, swims and steps from a Garmin watch'),
   ];
 }

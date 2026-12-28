@@ -19,7 +19,7 @@ export const activeWorkout = (state: AppState) => state.workouts.find((workout) 
 export const finishedWorkouts = (state: AppState) =>
   state.workouts.filter((workout) => workout.endedAt !== null).sort((a, b) => b.startedAt - a.startedAt);
 
-const blankSet = (isWarmup = false): SetEntry =>
+export const blankSet = (isWarmup = false): SetEntry =>
   ({ id: uid(), weight: null, reps: null, rpe: null, isWarmup, isDone: false });
 
 const findWorkout = (state: AppState, id: string) => state.workouts.find((workout) => workout.id === id);
@@ -138,7 +138,9 @@ export function addSet(state: AppState, workoutId: string, entryId: string): voi
 
 export function updateSet(state: AppState, workoutId: string, entryId: string, setId: string, patch: Partial<SetEntry>): void {
   const set = findEntry(state, workoutId, entryId)?.sets.find((candidate) => candidate.id === setId);
-  if (set) Object.assign(set, patch);
+  if (!set) return;
+  Object.assign(set, patch);
+  if (!set.isDone) delete set.doneAt; // a set that isn't done has no moment it was
 }
 
 export function deleteSet(state: AppState, workoutId: string, entryId: string, setId: string): void {
@@ -252,8 +254,12 @@ export function setWorkoutTimes(state: AppState, workoutId: string, times: { sta
   const workout = findWorkout(state, workoutId);
   if (!workout || workout.endedAt === null) return;
   if (times.startedAt !== undefined && Number.isFinite(times.startedAt)) {
-    workout.endedAt += times.startedAt - workout.startedAt;
+    const moved = times.startedAt - workout.startedAt;
+    workout.endedAt += moved;
     workout.startedAt = times.startedAt;
+    for (const set of workout.entries.flatMap((entry) => entry.sets)) {
+      if (set.doneAt !== undefined) set.doneAt += moved;
+    }
   }
   if (times.endedAt !== undefined && Number.isFinite(times.endedAt) && times.endedAt > workout.startedAt) {
     workout.endedAt = times.endedAt;

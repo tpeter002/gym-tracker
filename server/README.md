@@ -190,7 +190,7 @@ over the workout's duration.
 ## Reading a Garmin watch's measurements
 
 The web version's **Analysis** tab (see [its README](../web/README.md#analysis)) uses sleep, overnight
-HRV, resting heart rate, stress, Body Battery, and the activities the watch recorded: their kind, start,
+HRV, resting heart rate, stress, Body Battery, steps, and the activities the watch recorded: their kind, start,
 length, distance, average heart rate and minutes of moderate and vigorous effort. An activity's name and
 place are not passed on. The app asks the analyzer for a span of
 days (`POST /garmin/readings`), and the analyzer asks Garmin — a web page cannot: Garmin does not

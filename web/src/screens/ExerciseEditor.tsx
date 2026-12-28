@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { guessMuscle, normalizeName, saveExercise } from '../lib/exercises';
-import { setExerciseRest } from '../lib/rest';
+import { setExerciseRest, settingsRest } from '../lib/rest';
 import { update } from '../lib/store';
 import { EQUIPMENT, equipmentTitle, MUSCLE_GROUPS, muscleTitle } from '../lib/types';
 import type { AppState, Equipment, Exercise, MuscleGroup } from '../lib/types';
@@ -85,7 +85,7 @@ export function ExerciseEditor({ state, exercise, suggestedName = '', onSaved, o
         <label className="row">
           Rest between sets
           <select className="field" value={rest === null ? '' : String(rest)} onChange={(event) => setRest(event.target.value === '' ? null : Number(event.target.value))}>
-            <option value="">As in Settings ({restTitle(state.settings.restSeconds)})</option>
+            <option value="">As in Settings ({restTitle(settingsRest(name, state.settings))})</option>
             {restChoices(exercise?.restSeconds).map((seconds) => <option key={seconds} value={String(seconds)}>{restTitle(seconds)}</option>)}
           </select>
         </label>

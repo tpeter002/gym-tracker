@@ -314,6 +314,7 @@ export function roughWeek(now = Date.now()): Record<string, unknown>[] {
       stress: ago < 7 ? 46 : 28,
       battery_high: ago < 7 ? 61 : 92,
       battery_low: 18,
+      steps: ago % 7 === 0 ? 3000 : 4600,
     };
   });
 }

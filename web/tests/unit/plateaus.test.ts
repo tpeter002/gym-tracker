@@ -66,6 +66,43 @@ describe('a standstill', () => {
     expect(the(unknown, 'cardio')).toBeUndefined();
   });
 
+  it('sees fewer heavy sets, against the max the lift had at the time', () => {
+    const [found] = plateaus(standstill({}, {}), NOW);
+    expect(the(found, 'heavy')).toMatchObject({ before: '100% of sets', since: '100% of sets', change: 'same', suspect: false });
+    const lighter = standstill({}, {});
+    // The top set stays, the other two drop to 70 kg.
+    for (const session of lighter.workouts.filter(({ startedAt }) => startedAt > ago(56))) session.entries[0].sets.slice(1).forEach((set) => { set.weight = 70; });
+    const [less] = plateaus(lighter, NOW);
+    expect(the(less, 'heavy')).toMatchObject({ since: '33% of sets', change: 'less', suspect: true, sources: ['currier2023'] });
+    expect(plateauSummary(less)).toContain('fewer heavy sets');
+  });
+
+  /** Benching at a standstill, `before` it and `since` with so many flys ahead of it. */
+  const inPlace = (before: number, since: number) => {
+    const state = standstill({}, {});
+    for (const session of state.workouts) {
+      const ahead = session.startedAt > ago(56) ? since : before;
+      const fillers = Array.from({ length: 3 }, (_, index) => ({ ...session.entries[0], id: `${session.id}-filler-${index}`, exerciseId: null, exerciseName: 'Something else' }));
+      session.entries = [...fillers.slice(0, ahead), session.entries[0], ...fillers.slice(ahead)];
+    }
+    return plateaus(state, NOW)[0];
+  };
+
+  it('sees a lift that moved back in the session, or forward', () => {
+    const back = inPlace(0, 2);
+    expect(the(back, 'place')).toMatchObject({ before: '1 of 4', since: '3 of 4', change: 'more', suspect: true, sources: ['nunes2021'] });
+    expect(plateauSummary(back)).toContain('What changed since: a later place in the session.');
+    expect(the(inPlace(2, 0), 'place')).toMatchObject({ change: 'less', suspect: false });
+  });
+
+  it('says so when a lift always comes late, though that is no change', () => {
+    const late = inPlace(3, 3);
+    expect(the(late, 'place')).toMatchObject({ since: '4 of 4', change: 'same', suspect: true });
+    expect(plateauSummary(late)).toMatch(/changed for the worse\. It usually comes late in the session, though strength grows most in the lifts done first\.$/);
+    expect(the(inPlace(1, 1), 'place')).toMatchObject({ change: 'same', suspect: false, note: '' });
+    expect(the(plateaus(standstill({}, {}), NOW)[0], 'place')).toBeUndefined(); // a lift done alone has no place
+  });
+
   it('compares nothing the log does not reach back for', () => {
     const state = standstill({}, {});
     state.workouts = state.workouts.filter((session) => session.startedAt >= ago(60));
@@ -86,10 +123,10 @@ describe('a standstill', () => {
 describe('the overview', () => {
   it('has a line for every area, whatever there is', () => {
     const found = areas(emptyState(), NOW);
-    expect(found.map(({ id }) => id)).toEqual(['volume', 'effort', 'plateaus', 'weight', 'recovery', 'cardio']);
+    expect(found.map(({ id }) => id)).toEqual(['volume', 'effort', 'load', 'plateaus', 'weight', 'recovery', 'cardio']);
     expect(found.every(({ line }) => line.length > 0)).toBe(true);
     expect(found.flatMap(({ said }) => said).some(({ tone }) => tone === 'watch')).toBe(false); // nothing logged is nothing wrong
-    expect(found[5].line).toBe('Runs, rides and swims from a Garmin watch');
+    expect(found.at(-1)!.line).toBe('Runs, rides, swims and steps from a Garmin watch');
   });
 
   it('leads with what is worth a look', () => {

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { exportBackup } from '../../src/lib/backup';
 import { seedLibrary } from '../../src/lib/exercises';
 import { emptyState } from '../../src/lib/types';
-import { mockReadings, seed } from './helpers';
+import { addExercise, mockReadings, seed } from './helpers';
 
 // The Analysis tab: what the log and the watch add up to, area by area.
 
@@ -43,13 +43,13 @@ test('the tab gives every area a line, and leads to its page and back', async ({
   await seed(page);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Analysis' }).click();
   await expect(page.getByRole('heading', { name: 'Analysis', level: 1 })).toBeVisible();
-  await expect(region(page, 'Areas').getByRole('link')).toHaveCount(6);
+  await expect(region(page, 'Areas').getByRole('link')).toHaveCount(7);
   await expect(area(page, 'Sets per Muscle')).toContainText('Little work for');
   await expect(area(page, 'Stalled Lifts')).toContainText('No lift has stopped going up');
-  await expect(area(page, 'Cardio')).toContainText('Runs, rides and swims from a Garmin watch');
+  await expect(area(page, 'Cardio')).toContainText('Runs, rides, swims and steps from a Garmin watch');
   await expect(region(page, 'Areas')).toContainText("What they don't support is left out");
 
-  for (const name of ['Sets per Muscle', 'Effort', 'Stalled Lifts', 'Body Weight', 'Recovery', 'Cardio']) {
+  for (const name of ['Sets per Muscle', 'Effort', 'Load and Rest', 'Stalled Lifts', 'Body Weight', 'Recovery', 'Cardio and Steps']) {
     await area(page, name).click();
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Back', exact: true }).click();
@@ -114,6 +114,73 @@ test('a stalled lift shows what changed along with it', async ({ page }) => {
   await expect(bench.getByRole('link', { name: 'Morán-Navarro et al. 2017' })).toBeVisible();
 });
 
+test('heavy sets are counted lift by lift, and rests are timed as sets are ticked off', async ({ page }) => {
+  await page.clock.install();
+  await restore(page, standstill());
+  await page.goto('/#/analysis/load');
+  const means = region(page, 'What it means');
+  await expect(means).toContainText('100% of sets are heavy');
+  await expect(means).toContainText('Rests are timed from now on');
+  await expect(region(page, 'Between sets')).toContainText('Compound liftsnone timed yet · set to 5:00');
+  await expect(region(page, 'Heavy sets by lift').getByRole('link', { name: /^Bench Press/ })).toContainText('21 of 21');
+
+  // Nine sets of bench press, four minutes from one to the next.
+  await page.goto('/#/');
+  await page.getByRole('button', { name: 'Start Empty Workout' }).click();
+  await addExercise(page, 'bench press', 'Bench Press (Barbell)');
+  const bench = region(page, 'Bench Press (Barbell)');
+  while ((await bench.getByRole('button', { name: 'Mark set as done' }).count()) < 9) await bench.getByRole('button', { name: 'Add Set' }).click();
+  for (let set = 0; set < 9; set++) {
+    await bench.getByLabel('Reps').nth(set).fill('5');
+    await bench.getByLabel(/^Weight/).nth(set).fill('100');
+    await bench.getByRole('button', { name: 'Mark set as done' }).first().click();
+    await expect(bench.getByRole('button', { name: 'Mark set as not done' })).toHaveCount(set + 1);
+    await page.clock.fastForward('04:00');
+  }
+  await page.getByRole('button', { name: 'Finish' }).click(); // nothing left unticked, so nothing is asked
+  await expect(page).toHaveURL(/#\/history$/);
+  await page.goto('/#/analysis/load');
+  await expect(means).toContainText('Rests are long enough');
+  await expect(region(page, 'Between sets')).toContainText(/Compound lifts4:0\d · set to 5:00/);
+});
+
+test('a lift studies found to differ from another says so, on its page and before its first set', async ({ page }) => {
+  await seed(page);
+  await page.goto('/#/exercises');
+  await page.getByRole('searchbox').fill('lying leg curl');
+  await page.getByRole('main').getByRole('link', { name: /^Lying Leg Curl/ }).first().click();
+  const found = region(page, 'What training studies found');
+  await expect(found).toContainText('the hamstrings grew 14% seated and 9% lying');
+  await expect(found).toContainText('Thin evidence');
+  await expect(found.getByRole('link', { name: /Maeo/ })).toHaveAttribute('href', /^https:\/\/doi\.org\//);
+
+  await page.goto('/#/');
+  await page.getByRole('button', { name: 'Start Empty Workout' }).click();
+  await addExercise(page, 'bench press', 'Bench Press (Barbell)');
+  const bench = region(page, 'Bench Press (Barbell)');
+  const note = bench.getByText('For the top of the chest, incline pressing grew it more');
+  await expect(note).toBeVisible();
+  await bench.getByRole('button', { name: 'Mark set as done' }).first().click();
+  await expect(note).toBeHidden();
+});
+
+test('a busy week gets a short workout of the lifts that cover what was trained', async ({ page }) => {
+  await seed(page);
+  await page.goto('/#/');
+  await region(page, 'Busy week').getByRole('button', { name: /^Short Workout/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Short Workout' });
+  await expect(sheet).toContainText('It keeps what you have; it does not build more.');
+  await expect(sheet.getByRole('link', { name: /Spiering/ })).toBeVisible();
+  const lifts = await sheet.getByRole('region', { name: '2 sets of each' }).locator('.row').count();
+  expect(lifts).toBeGreaterThanOrEqual(3);
+  await sheet.getByRole('button', { name: 'Start Short Workout' }).click();
+  await expect(page).toHaveURL(/#\/workout$/);
+  await expect(page.getByRole('button', { name: 'Mark set as done' })).toHaveCount(lifts * 2);
+  // With a workout running there is nothing to offer.
+  await page.goto('/#/');
+  await expect(region(page, 'Busy week')).toHaveCount(0);
+});
+
 test('what sets without an effort count as can be changed, and is kept', async ({ page }) => {
   await restore(page, standstill());
   await page.goto('/#/analysis/effort');
@@ -155,6 +222,10 @@ test('runs and swims from the watch are set against the guideline and the liftin
   await expect(region(page, 'Latest')).toContainText('Swimming');
   await expect(region(page, 'Latest').getByText('Treadmill run')).toHaveCount(7); // and the lifting it recorded is not among them
   await expect(region(page, 'In your own log')).toContainText('Lifting the day after cardio');
+  // Six days a week of 4,600 steps and one of 3,000.
+  await expect(means).toContainText('Few steps a day');
+  await expect(means).toContainText('About 4,400 on an average day');
+  await expect(page.getByRole('img', { name: /^Thousands of steps a day in each of the last 12 weeks/ })).toBeVisible();
 
   await page.reload(); // kept in the browser
   await expect(region(page, 'Latest')).toContainText('Swimming');

@@ -145,14 +145,19 @@ const readExercise = (raw: Raw): Exercise => {
   return exercise;
 };
 
-const readSet = (raw: Raw): SetEntry => ({
-  id: id(raw, 'set'),
-  weight: numOrNull(raw.weight),
-  reps: numOrNull(raw.reps),
-  rpe: numOrNull(raw.rpe),
-  isWarmup: raw.isWarmup === true,
-  isDone: raw.isDone === true,
-});
+const readSet = (raw: Raw): SetEntry => {
+  const set: SetEntry = {
+    id: id(raw, 'set'),
+    weight: numOrNull(raw.weight),
+    reps: numOrNull(raw.reps),
+    rpe: numOrNull(raw.rpe),
+    isWarmup: raw.isWarmup === true,
+    isDone: raw.isDone === true,
+  };
+  const doneAt = numOrNull(raw.doneAt);
+  if (doneAt !== null && set.isDone) set.doneAt = doneAt;
+  return set;
+};
 
 const readEntry = (raw: Raw): WorkoutEntry => {
   const entry: WorkoutEntry = {

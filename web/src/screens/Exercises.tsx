@@ -8,6 +8,7 @@ import { update } from '../lib/store';
 import { equipmentTitle, muscleTitle } from '../lib/types';
 import type { AppState, Exercise, MuscleGroup } from '../lib/types';
 import { effortLabel, fmtDate, fromKg, setText, weightText } from '../lib/units';
+import { variantNotes } from '../lib/variants';
 import { webLink } from '../lib/videos';
 import { dumbbellWeight, estimatedOneRepMax, sessionsFor, takesDumbbells } from '../lib/workouts';
 import { LineChart } from '../ui/Chart';
@@ -17,6 +18,7 @@ import { ConfirmDialog, Menu } from '../ui/overlays';
 import { DumbbellToggle, ExerciseLabel } from '../ui/parts';
 import { RankBadge, RankProgress } from '../ui/RankBadge';
 import { useLiftRanks } from '../ui/useLiftRanks';
+import { Sources } from './analysis/parts';
 import { ExerciseEditor } from './ExerciseEditor';
 import { restTitle } from './RestPicker';
 
@@ -108,6 +110,7 @@ export function ExerciseDetail({ state, exercise }: { state: AppState; exercise:
     })
     .reverse();
   const video = webLink(exercise.videoURL);
+  const variants = variantNotes(exercise.name);
   const stall = useMemo(() => stalled(state.workouts, exercise.id), [state.workouts, exercise.id]);
   const rank = useLiftRanks(state).find((candidate) => candidate.exercise.id === exercise.id);
   const rankWords = rank && describeLift(rank, unit);
@@ -149,6 +152,25 @@ export function ExerciseDetail({ state, exercise }: { state: AppState; exercise:
           })}
         />
       </Section>
+
+      {variants.length > 0 && (
+        <Section
+          title="What training studies found"
+          footer={<>Each is one small study, mostly of people new to lifting, and holds for the two that were compared. As a rule for all lifts, training a muscle at longer lengths made next to no difference over 12 studies. <Sources ids={['varovic2025']} /></>}
+        >
+          {variants.map((note) => (
+            <div key={note.id} className="row insight">
+              <div className="grow">
+                <p>{note.text}</p>
+                <p className="insight-foot">
+                  <span className="badge muted">Thin evidence</span>
+                  <Sources ids={note.sources} />
+                </p>
+              </div>
+            </div>
+          ))}
+        </Section>
+      )}
 
       {exercise.notes && (
         <Section title="Notes">

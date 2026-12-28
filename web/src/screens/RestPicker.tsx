@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { fmtRest, REST_CHOICES, setExerciseRest } from '../lib/rest';
+import { fmtRest, REST_CHOICES, setExerciseRest, settingsRest } from '../lib/rest';
 import { update } from '../lib/store';
 import type { Exercise, Settings } from '../lib/types';
 import { Section } from '../ui/layout';
@@ -38,7 +38,7 @@ export function RestPicker({ exercise, settings, onClose }: { exercise: Exercise
         title={exercise.name}
         footer="A heavy lift may want longer than the rest. This is kept with the exercise: the next workout rests as long after it."
       >
-        {row(`As in Settings (${restTitle(settings.restSeconds)})`, null)}
+        {row(`As in Settings (${restTitle(settingsRest(exercise.name, settings))})`, null)}
         {restChoices(own).map((seconds) => row(restTitle(seconds), seconds))}
       </Section>
     </Sheet>

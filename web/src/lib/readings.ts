@@ -30,9 +30,9 @@ export const KEEP_DAYS = 400;
 /**
  * Counted up when more is fetched than before: readings kept by an earlier
  * version lack it, so the first fetch goes back over everything recent once.
- * 2 added the activities and the hours of the night.
+ * 2 added the activities and the hours of the night, 3 the steps.
  */
-export const READINGS_VERSION = 2;
+export const READINGS_VERSION = 3;
 
 /** Whether a fetch is on its way. */
 export const fetching = signal(false);
@@ -57,6 +57,7 @@ export function readReading(raw: unknown): Reading | null {
     stress: within(item.stress, 1, 100),
     batteryHigh: within(item.battery_high, 0, 100),
     batteryLow: within(item.battery_low, 0, 100),
+    steps: within(item.steps, 1, 200_000),
   };
   // Garmin's word on the HRV and the hours of a night are nothing without the HRV and the night.
   if (reading.sleepSeconds === null) reading.sleepStart = reading.sleepEnd = null;
@@ -150,14 +151,16 @@ export async function fetchReadings(now = Date.now(), quiet = false): Promise<bo
     }
     const found = answer.body.days.map(readReading).filter((reading) => reading !== null);
     const problems = Array.isArray(answer.body.problems) ? answer.body.problems.filter((item) => typeof item === 'string') : [];
-    // An analyzer from before the activities doesn't mention them.
+    // An analyzer from before the activities doesn't mention them, nor one from before the steps those.
     const knowsActivities = Array.isArray(answer.body.activities);
+    const knowsSteps = answer.body.days.length === 0 || answer.body.days.some((day: unknown) => typeof day === 'object' && day !== null && 'steps' in day);
+    const knowsAll = knowsActivities && knowsSteps;
     const activities = knowsActivities ? (answer.body.activities as unknown[]).map(readActivity).filter((activity) => activity !== null) : [];
     const since = typeof answer.body.activities_since === 'string' ? answer.body.activities_since : null;
     update((draft) => {
       mergeReadings(draft, found, now);
       mergeActivities(draft, activities, since, now);
-      if (knowsActivities) draft.settings.readingsVersion = READINGS_VERSION;
+      if (knowsAll) draft.settings.readingsVersion = READINGS_VERSION;
       draft.settings.readingsFetchedAt = now;
       // What is missing now is asked for again next time, however many days have come since.
       draft.settings.readingsGapFrom = problems.length > 0 ? span.start : '';
@@ -165,8 +168,8 @@ export async function fetchReadings(now = Date.now(), quiet = false): Promise<bo
     garminRequests.set(readRequests(answer.body.requests));
     refusedAt.set(0);
     readingsProblem.set(problems.length > 0 ? `Garmin didn't send everything (${problems.join('; ')}).`
-      : knowsActivities ? null
-        : 'The analyzer is older than the app and leaves out the activities. Update it and start it again.');
+      : knowsAll ? null
+        : `The analyzer is older than the app and leaves out the ${knowsActivities ? 'steps' : 'activities'}. Update it and start it again.`);
     return true;
   } finally {
     fetching.set(false);

@@ -98,6 +98,11 @@ export interface SetEntry {
   rpe: number | null;
   isWarmup: boolean;
   isDone: boolean;
+  /**
+   * When it was ticked off, while the workout was running. Absent for sets
+   * that were imported, typed in afterwards, or logged before this was kept.
+   */
+  doneAt?: number;
 }
 
 /** One exercise performed inside one workout. */
@@ -161,6 +166,8 @@ export interface Reading {
   /** Body Battery at its fullest and emptiest that day, out of 100. */
   batteryHigh: number | null;
   batteryLow: number | null;
+  /** Steps counted that day; a day the watch lay in a drawer has few or none. */
+  steps: number | null;
 }
 
 export const ACTIVITY_KINDS = ['run', 'ride', 'swim', 'walk', 'row', 'other'] as const;
@@ -241,6 +248,8 @@ export interface Settings {
   autoExport: Record<ExportTarget, boolean>;
   /** How long the rest between sets is, in seconds; 0 switches the timer off. An exercise may have a length of its own. */
   restSeconds: number;
+  /** The same after a lift that uses many joints (isCompound in exercises.ts). */
+  compoundRestSeconds: number;
   /** Whether the end of a rest is marked with a sound. */
   restSound: boolean;
   /** Which strength standards lifts are ranked against. Empty until chosen; nothing is ranked before that. */
@@ -304,7 +313,8 @@ export const defaultSettings = (): Settings => ({
   apiKeys: perProvider(() => ''),
   assumedRpe: ASSUMED_RPE,
   autoExport: { strava: false, garmin: false },
-  restSeconds: 120,
+  restSeconds: 180,
+  compoundRestSeconds: 300,
   restSound: true,
   rankStandards: '',
   shareCode: '',
@@ -319,6 +329,22 @@ export const defaultSettings = (): Settings => ({
 /** A rest's length as whole seconds, from storage or a file; null for anything that isn't one (an hour is the most). */
 export function restLength(value: unknown): number | null {
   return typeof value === 'number' && value >= 0 && value <= 3600 ? Math.round(value) : null;
+}
+
+/** The one length there was before compound lifts had their own, unless something else was chosen. */
+const OLD_REST_SECONDS = 120;
+
+/**
+ * The two rest lengths. Settings from before compound lifts had a length of
+ * their own move to today's defaults if they stood at the old one; a length
+ * someone chose goes on counting for every lift.
+ */
+function restLengths(stored: Record<string, unknown>): Pick<Settings, 'restSeconds' | 'compoundRestSeconds'> {
+  const { restSeconds, compoundRestSeconds } = defaultSettings();
+  const [rest, compound] = [restLength(stored.restSeconds), restLength(stored.compoundRestSeconds)];
+  if (compound) return { restSeconds: rest ?? restSeconds, compoundRestSeconds: compound };
+  if (rest === null || rest === OLD_REST_SECONDS) return { restSeconds, compoundRestSeconds };
+  return { restSeconds: rest, compoundRestSeconds: rest || compoundRestSeconds };
 }
 
 /** What the analyzer accepts as an inbox code. */
@@ -348,7 +374,7 @@ export function normalizeSettings(raw: unknown): Settings {
     assumedRpe: effortRating(stored.assumedRpe) ?? ASSUMED_RPE,
     autoExport: { strava: flags(stored.autoExport).strava === true, garmin: flags(stored.autoExport).garmin === true },
     // Settings from before the timer existed get it switched on, like a new browser.
-    restSeconds: restLength(stored.restSeconds) ?? defaultSettings().restSeconds,
+    ...restLengths(stored),
     restSound: stored.restSound !== false,
     rankStandards: stored.rankStandards === 'men' || stored.rankStandards === 'women' ? stored.rankStandards : '',
     shareCode: SHARE_CODE.test(text(stored.shareCode)) ? text(stored.shareCode) : '',

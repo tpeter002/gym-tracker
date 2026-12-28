@@ -25,6 +25,20 @@ import { VideoModel } from './VideoModel';
 
 const SCALES = [{ value: 'rpe', label: 'RPE' }, { value: 'rir', label: 'RIR' }] as const;
 
+function RestSelect({ label, value, choices, onChange }: { label: string; value: number; choices: readonly number[]; onChange: (seconds: number) => void }) {
+  return (
+    <label className="row">
+      {label}
+      <select className="field" value={String(value)} onChange={(event) => onChange(Number(event.target.value))}>
+        {/* A length saved by hand or by another version stays selectable. */}
+        {[...new Set([...choices, value])].sort((a, b) => a - b).map((seconds) => (
+          <option key={seconds} value={String(seconds)}>{seconds === 0 ? 'Off' : fmtRest(seconds)}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function Settings({ state }: { state: AppState }) {
   const { settings } = state;
   const [connection, setConnection] = useState<'unknown' | 'checking' | 'ok' | 'failed'>('unknown');
@@ -77,21 +91,17 @@ export function Settings({ state }: { state: AppState }) {
 
       <Section
         title="Rest between sets"
-        footer="Ticking a set off starts the countdown at the top of the workout. Tap it there for more time or to skip it."
+        footer="Ticking a set off starts the countdown at the top of the workout. Tap it there for more time or to skip it. Compound lifts are those that use several joints, such as squats, presses and rows; any exercise can have a length of its own, in its menu."
       >
-        <label className="row">
-          Rest timer
-          <select
-            className="field"
-            value={String(settings.restSeconds)}
-            onChange={(event) => changeSettings({ restSeconds: Number(event.target.value) })}
-          >
-            {/* A length saved by hand or by another version stays selectable. */}
-            {[...new Set([...REST_CHOICES, settings.restSeconds])].sort((a, b) => a - b).map((seconds) => (
-              <option key={seconds} value={String(seconds)}>{seconds === 0 ? 'Off' : fmtRest(seconds)}</option>
-            ))}
-          </select>
-        </label>
+        <RestSelect label="Rest timer" value={settings.restSeconds} choices={REST_CHOICES} onChange={(restSeconds) => changeSettings({ restSeconds })} />
+        {settings.restSeconds > 0 && (
+          <RestSelect
+            label="After compound lifts"
+            value={settings.compoundRestSeconds}
+            choices={REST_CHOICES.filter((seconds) => seconds > 0)}
+            onChange={(compoundRestSeconds) => changeSettings({ compoundRestSeconds })}
+          />
+        )}
         {settings.restSeconds > 0 && (
           <Switch label="Sound when the rest is over" checked={settings.restSound} onChange={(restSound) => changeSettings({ restSound })} />
         )}

@@ -27,12 +27,12 @@ test('ticking a set starts the rest, which can be made longer or skipped', async
   expect(await chip(page).count()).toBe(0);
 
   await tick(page);
-  await expect(chip(page)).toHaveText(/^(2:00|1:5\d)$/);
-  await expect(chip(page)).toHaveAccessibleName(/^Rest: (2:00|1:5\d) left$/);
+  await expect(chip(page)).toHaveText(/^(5:00|4:5\d)$/);
+  await expect(chip(page)).toHaveAccessibleName(/^Rest: (5:00|4:5\d) left$/);
 
   await chip(page).click();
   await page.getByRole('menuitem', { name: 'Add 30 Seconds' }).click();
-  await expect(chip(page)).toHaveText(/^2:[23]\d$/);
+  await expect(chip(page)).toHaveText(/^5:[23]\d$/);
 
   await chip(page).click();
   await page.getByRole('menuitem', { name: 'Skip Rest' }).click();
@@ -40,7 +40,7 @@ test('ticking a set starts the rest, which can be made longer or skipped', async
 
   // The next set starts a new one; unticking a set starts nothing.
   await tick(page);
-  await expect(chip(page)).toHaveText(/^(2:00|1:5\d)$/);
+  await expect(chip(page)).toHaveText(/^(5:00|4:5\d)$/);
   await chip(page).click();
   await page.getByRole('menuitem', { name: 'Skip Rest' }).click();
   await bench(page).getByRole('button', { name: 'Mark set as not done' }).first().click();
@@ -51,9 +51,9 @@ test('when the rest is over it says so, then goes away by itself', async ({ page
   await page.clock.install();
   await startBench(page);
   await tick(page);
-  await expect(chip(page)).toHaveText(/^(2:00|1:5\d)$/);
+  await expect(chip(page)).toHaveText(/^(5:00|4:5\d)$/);
 
-  await page.clock.fastForward('01:00');
+  await page.clock.fastForward('04:00');
   await expect(chip(page)).toHaveText(/^(1:00|0:5\d)$/);
   await page.clock.fastForward('01:00');
   await expect(chip(page)).toHaveText('Rest over');
@@ -67,9 +67,13 @@ test('its length is a setting, and Off means no timer', async ({ page }) => {
   await startBench(page);
   await page.goto('/#/settings');
   const length = page.getByLabel('Rest timer');
-  await expect(length).toHaveValue('120');
+  await expect(length).toHaveValue('180');
+  const compound = page.getByLabel('After compound lifts');
+  await expect(compound).toHaveValue('300');
+  await expect(compound.locator('option')).toHaveText(['0:30', '0:45', '1:00', '1:30', '2:00', '2:30', '3:00', '4:00', '5:00']);
   await expect(length.locator('option')).toHaveText(['Off', '0:30', '0:45', '1:00', '1:30', '2:00', '2:30', '3:00', '4:00', '5:00']);
-  await length.selectOption({ label: '0:45' });
+  await length.selectOption({ label: '1:30' });
+  await compound.selectOption({ label: '0:45' }); // what a bench press goes by
 
   await page.goto('/#/workout');
   await tick(page);
@@ -79,7 +83,8 @@ test('its length is a setting, and Off means no timer', async ({ page }) => {
 
   await page.goto('/#/settings');
   await page.getByLabel('Rest timer').selectOption({ label: 'Off' });
-  // With no timer there is no sound to switch either.
+  // With no timer there is no second length, nor a sound to switch.
+  await expect(page.getByLabel('After compound lifts')).toHaveCount(0);
   await expect(page.getByRole('switch', { name: 'Sound when the rest is over' })).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel('Rest timer')).toHaveValue('0');
@@ -113,15 +118,15 @@ test('a sound is set for the end of the rest, moved with it, and not made when s
   await startBench(page);
 
   await tick(page);
-  expect(await tones()).toEqual([{ at: 1120, calledOff: false }]); // two minutes from "now"
+  expect(await tones()).toEqual([{ at: 1300, calledOff: false }]); // five minutes from "now"
 
   await chip(page).click();
   await page.getByRole('menuitem', { name: 'Add 30 Seconds' }).click();
   const moved = await tones();
   expect(moved[0].calledOff).toBe(true);
   expect(moved[1].calledOff).toBe(false);
-  expect(moved[1].at).toBeGreaterThan(1145); // about two and a half minutes from the start
-  expect(moved[1].at).toBeLessThanOrEqual(1150);
+  expect(moved[1].at).toBeGreaterThan(1325); // about five and a half minutes from the start
+  expect(moved[1].at).toBeLessThanOrEqual(1330);
 
   await chip(page).click();
   await page.getByRole('menuitem', { name: 'Skip Rest' }).click();
@@ -173,15 +178,15 @@ test('an exercise can have a rest length of its own, kept with the exercise', as
 
   // Until told otherwise it rests as long as Settings say.
   await openPicker('Squat (Barbell)');
-  await expect(picker.getByRole('button', { name: 'As in Settings (2:00)' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(picker.getByRole('button', { name: 'As in Settings (5:00)' })).toHaveAttribute('aria-pressed', 'true');
   await picker.getByRole('button', { name: '4:00' }).click();
   await expect(picker).toBeHidden();
 
   await squat.getByRole('button', { name: 'Mark set as done' }).first().click();
   await expect(chip(page)).toHaveText(/^(4:00|3:5\d)$/);
-  // The bench press beside it still rests the usual two minutes.
+  // The bench press beside it still rests the usual five minutes.
   await tick(page);
-  await expect(chip(page)).toHaveText(/^(2:00|1:5\d)$/);
+  await expect(chip(page)).toHaveText(/^(5:00|4:5\d)$/);
 
   // None at all for this one: ticking leaves the rest that is running alone, and starts no other.
   await openPicker('Squat (Barbell)');
@@ -203,14 +208,14 @@ test('an exercise can have a rest length of its own, kept with the exercise', as
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   const editor = page.getByRole('dialog', { name: 'Edit Exercise' });
   await expect(editor.getByLabel('Rest between sets')).toHaveValue('180');
-  await editor.getByLabel('Rest between sets').selectOption({ label: 'As in Settings (2:00)' });
+  await editor.getByLabel('Rest between sets').selectOption({ label: 'As in Settings (5:00)' });
   await editor.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('main')).not.toContainText('Rest between sets');
 
   // Back in the workout, the squat rests like everything else again.
   await page.goto('/#/workout');
   await squat.getByRole('button', { name: 'Mark set as done' }).first().click();
-  await expect(chip(page)).toHaveText(/^(2:00|1:5\d)$/);
+  await expect(chip(page)).toHaveText(/^(5:00|4:5\d)$/);
 });
 
 test('with the timer off in Settings, an exercise given a rest still gets it', async ({ page }) => {

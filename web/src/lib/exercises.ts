@@ -162,6 +162,15 @@ export function guessEquipment(name: string): Equipment {
   return 'other';
 }
 
+const COMPOUND_LIFTS = /\b(squats?|deadlifts?|rdls?|press|bench|rows?|pull ?ups?|chin ?ups?|muscle ?ups?|push ?ups?|pull ?downs?|dips?|lunges?|step ?ups?|thrusts?|thrusters?|bridges?|cleans?|snatch|good mornings?|pull through|swings?)\b/;
+const NOT_COMPOUND = /\b(calf|pallof|straight arm|wrist)\b/;
+
+/** Whether a lift moves more than one joint, going by its name: a squat does, a leg extension doesn't. */
+export function isCompound(name: string): boolean {
+  const text = normalizeName(name);
+  return COMPOUND_LIFTS.test(text) && !NOT_COMPOUND.test(text);
+}
+
 const BODY_WEIGHT_LIFTS = /\b(pull|chin|push|muscle|sit)[- ]?ups?\b|\bdips?\b|\b(leg|knee|glute[- ]ham) raises?\b|\bback extensions?\b|\bhyperextensions?\b|\binverted rows?\b|\bnordic\b|\bplanks?\b/i;
 
 /**

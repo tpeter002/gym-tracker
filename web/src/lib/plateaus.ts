@@ -1,12 +1,13 @@
 import { guidelineMinutes } from './cardio';
 import { dayIndex, dayOf } from './days';
 import { toFailure } from './effort';
+import { isHeavy, loadedSets } from './load';
 import { compare, mean, sum } from './numbers';
 import { stalled } from './progress';
 import { fmtSleep } from './recovery';
 import type { SourceId, Statement } from './sources';
 import { muscleTitle } from './types';
-import type { AppState, Exercise, Reading } from './types';
+import type { AppState, Exercise, Reading, Workout } from './types';
 import { fmtCount, fmtDate, fmtList, fmtNumber, fromKg } from './units';
 import { COUNTED, fractional, setsPerMuscle, workingSets } from './volume';
 import type { CountedMuscle } from './volume';
@@ -31,10 +32,18 @@ export const CARDIO_CHANGED = 45;
 /** Sleep counts as changed from this many seconds a night on, if chance alone doesn't explain it. */
 export const SLEEP_CHANGED = 20 * 60;
 
+/** The share of heavy sets counts as changed from this many points on. */
+export const HEAVY_CHANGED = 0.25;
+/** A lift counts as moved in the session from this many places on… */
+export const PLACE_CHANGED = 1;
+/** …and as coming late when it is usually in the last third, of at least this many. */
+export const LATE_PLACE = 2 / 3;
+export const LATE_LIFTS = 3;
+
 /** Fewer sets of a lift a week than this are little to get stronger on, whatever changed. */
 export const FEW_LIFT_SETS = 2;
 
-export type FactorId = 'sets' | 'sessions' | 'muscle' | 'failure' | 'sleep' | 'hrv' | 'weight' | 'cardio';
+export type FactorId = 'sets' | 'sessions' | 'muscle' | 'heavy' | 'place' | 'failure' | 'sleep' | 'hrv' | 'weight' | 'cardio';
 
 export interface Factor {
   id: FactorId;
@@ -76,6 +85,14 @@ const NOTES: Record<FactorId, Partial<Record<'less' | 'more', { text: string; su
     less: { text: 'Fewer sets for the muscle mean slower growth of it, and in time less to lift with.', suspect: true, sources: ['pelland2026', 'schoenfeld2017'] },
     more: { text: 'The muscle got more work, so too little of it is not the likely reason.', suspect: false, sources: ['pelland2026'] },
   },
+  heavy: {
+    less: { text: 'The programmes that brought the most strength in 178 studies used more than 80% of the max.', suspect: true, sources: ['currier2023'] },
+    more: { text: 'More of its sets were heavy, so too light a weight is not the likely reason.', suspect: false, sources: ['currier2023'] },
+  },
+  place: {
+    less: { text: 'It moved forward in the session, so its place is not the likely reason.', suspect: false, sources: ['nunes2021'] },
+    more: { text: 'It now comes later in the session. Pooled over 11 studies, strength grew most in the lifts done first; muscle size came out the same.', suspect: true, sources: ['nunes2021'] },
+  },
   failure: {
     less: { text: 'Strength came about equally however close sets went to failure, so this is not a likely reason.', suspect: false, sources: ['robinson2024'] },
     more: { text: 'Going to failure adds nothing to strength in the pooled studies and takes longer to recover from.', suspect: true, thin: true, sources: ['robinson2024', 'moran2017'] },
@@ -101,6 +118,18 @@ const NOTES: Record<FactorId, Partial<Record<'less' | 'more', { text: string; su
 function factor(id: FactorId, label: string, before: string, since: string, change: Factor['change']): Factor {
   const note = change === 'same' ? undefined : NOTES[id][change];
   return { id, label, before, since, change, suspect: note?.suspect ?? false, note: note?.text ?? '', thin: note?.thin ?? false, sources: note?.sources ?? [] };
+}
+
+const LATE_NOTE = 'It usually comes late in the session. Pooled over 11 studies, strength grew most in the lifts done first; muscle size came out the same.';
+
+/** Where in the session a lift usually comes, among those that were done; null without a session of it. */
+function usualPlace(workouts: readonly Workout[], exerciseId: string): { place: number; of: number } | null {
+  const places = workouts.flatMap(({ entries }) => {
+    const done = entries.filter((entry) => entry.sets.some((set) => set.isDone && !set.isWarmup));
+    const index = done.findIndex((entry) => entry.exerciseId === exerciseId);
+    return index < 0 ? [] : [{ place: index + 1, of: done.length }];
+  });
+  return places.length === 0 ? null : { place: mean(places.map(({ place }) => place)), of: mean(places.map(({ of }) => of)) };
 }
 
 /** Less, more or the same, where a change has to be both a share of what was and an amount worth the name. */
@@ -135,10 +164,30 @@ function plateau(state: AppState, exercise: Exercise, stall: { sessions: number;
     }
     for (const [id, label, then, lately, least] of rows) factors.push(factor(id, label, perWeek(then), perWeek(lately), workChange(then, lately, least)));
 
+    const percent = (share: number) => `${fmtNumber(share * 100, 0)}% of sets`;
+    const loaded = loadedSets(finished, exercise);
+    const [heavyThen, heavyLately] = [loaded.filter(({ time }) => time >= start && time < turn), loaded.filter(({ time }) => time >= turn)];
+    if (heavyThen.length > 0 && heavyLately.length > 0) {
+      const [then, lately] = [heavyThen, heavyLately].map((sets) => sets.filter(isHeavy).length / sets.length);
+      factors.push(factor('heavy', 'At 80% of its max or more', percent(then), percent(lately),
+        Math.abs(lately - then) < HEAVY_CHANGED ? 'same' : lately < then ? 'less' : 'more'));
+    }
+
+    const [placeThen, placeLately] = [
+      usualPlace(finished.filter((workout) => workout.startedAt >= start && workout.startedAt < turn), exercise.id),
+      usualPlace(finished.filter((workout) => workout.startedAt >= turn), exercise.id),
+    ];
+    if (placeThen && placeLately && Math.max(placeThen.of, placeLately.of) > 1) {
+      const text = ({ place, of }: typeof placeThen) => `${fmtNumber(place, 0)} of ${fmtNumber(of, 0)}`;
+      const moved = placeLately.place - placeThen.place;
+      const found = factor('place', 'Place in the session', text(placeThen), text(placeLately), Math.abs(moved) < PLACE_CHANGED ? 'same' : moved < 0 ? 'less' : 'more');
+      const late = placeLately.of >= LATE_LIFTS && placeLately.place / placeLately.of > LATE_PLACE;
+      factors.push(found.change === 'same' && late ? { ...found, suspect: true, note: LATE_NOTE, sources: ['nunes2021'] } : found);
+    }
+
     const failing = (sets: typeof before) => own(sets).filter(({ set }) => toFailure(set)).length / own(sets).length;
     if (own(before).length > 0 && own(since).length > 0) {
       const [then, lately] = [failing(before), failing(since)];
-      const percent = (share: number) => `${fmtNumber(share * 100, 0)}% of sets`;
       if (then > 0 || lately > 0) {
         factors.push(factor('failure', 'To failure', percent(then), percent(lately),
           Math.abs(lately - then) < FAILURE_CHANGED ? 'same' : lately < then ? 'less' : 'more'));
@@ -192,17 +241,19 @@ export function plateaus(state: AppState, now = Date.now()): Plateau[] {
 }
 
 const SUSPECTS: Record<FactorId, string> = {
-  sets: 'fewer sets of it', sessions: 'fewer sessions with it', muscle: 'less work for the muscle', failure: 'more sets to failure',
+  sets: 'fewer sets of it', sessions: 'fewer sessions with it', muscle: 'less work for the muscle', heavy: 'fewer heavy sets',
+  place: 'a later place in the session', failure: 'more sets to failure',
   sleep: 'shorter nights', hrv: 'lower HRV', weight: 'less body weight', cardio: 'more cardio',
 };
 
 /** What stands out for one lift, in a line. */
 export function plateauSummary({ factors, since, sessions, weeklySets }: Plateau): string {
   const began = `No step up in ${sessions} sessions, since ${fmtDate(since)}.`;
-  const suspects = factors.filter((item) => item.suspect).map((item) => SUSPECTS[item.id]);
-  if (suspects.length > 0) return `${began} What changed since: ${fmtList(suspects)}.`;
+  const suspects = factors.filter((item) => item.suspect && item.change !== 'same').map((item) => SUSPECTS[item.id]);
+  const late = factors.some((item) => item.id === 'place' && item.suspect && item.change === 'same') ? ' It usually comes late in the session, though strength grows most in the lifts done first.' : '';
+  if (suspects.length > 0) return `${began} What changed since: ${fmtList(suspects)}.${late}`;
   if (factors.length === 0) return `${began} The log doesn't reach far enough back to compare.`;
-  return `${began} Nothing compared here changed for the worse.${weeklySets < FEW_LIFT_SETS ? ` It gets few sets, though: ${fmtNumber(weeklySets, 1)} a week.` : ''}`;
+  return `${began} Nothing compared here changed for the worse.${late}${weeklySets < FEW_LIFT_SETS ? ` It gets few sets, though: ${fmtNumber(weeklySets, 1)} a week.` : ''}`;
 }
 
 export function plateauStatements(found: readonly Plateau[]): Statement[] {

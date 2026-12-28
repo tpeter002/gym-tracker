@@ -17,6 +17,8 @@ export interface Done {
   reps?: number;
   rpe?: number | null;
   warmups?: number;
+  /** Seconds from one tick to the next; without it nobody knows when the sets were done. */
+  every?: number;
 }
 
 let made = 0;
@@ -25,9 +27,10 @@ export function workout(days: number, lifts: Record<string, Done>): Workout {
   const id = `w${++made}`;
   return {
     id, name: 'Session', startedAt: ago(days), endedAt: ago(days) + 3_600_000, notes: '',
-    entries: Object.entries(lifts).map(([name, { sets = 3, weight = 100, reps = 5, rpe = null, warmups = 0 }]) => ({
+    entries: Object.entries(lifts).map(([name, { sets = 3, weight = 100, reps = 5, rpe = null, warmups = 0, every }]) => ({
       id: `${id}-${name}`, exerciseId: name, exerciseName: name, notes: '',
-      sets: Array.from({ length: warmups + sets }, (_, index) => ({ id: `${id}-${name}-${index}`, weight, reps, rpe, isWarmup: index < warmups, isDone: true })),
+      sets: Array.from({ length: warmups + sets }, (_, index) => ({ id: `${id}-${name}-${index}`, weight, reps, rpe, isWarmup: index < warmups, isDone: true,
+        ...(every === undefined ? {} : { doneAt: ago(days) + index * every * 1000 }) })),
     })),
   };
 }
@@ -41,7 +44,7 @@ export const run = (days: number, values: Partial<Activity> = {}): Activity => (
 
 export const night = (days: number, values: Partial<Reading> = {}): Reading => ({
   id: dayId(ago(days)), hrv: null, hrvStatus: null, sleepSeconds: null, sleepStart: null, sleepEnd: null, sleepScore: null, restingHR: null,
-  stress: null, batteryHigh: null, batteryLow: null, ...values,
+  stress: null, batteryHigh: null, batteryLow: null, steps: null, ...values,
 });
 
 /** One of something for each of the days `from` … `to` ago, `every` so many days. */

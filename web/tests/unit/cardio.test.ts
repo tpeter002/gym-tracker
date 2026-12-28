@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { activityKind, mergeActivities, readActivity } from '../../src/lib/activities';
-import { activityTitle, cardioPattern, cardioStatements, guidelineMinutes, isTogether, kindTotals, weeklyMinutes } from '../../src/lib/cardio';
+import {
+  activityTitle, cardioPattern, cardioStatements, dailySteps, guidelineMinutes, isTogether, kindTotals, stepStatements, weeklyMinutes, weeklySteps,
+} from '../../src/lib/cardio';
 import { emptyState } from '../../src/lib/types';
 import { fmtDistance } from '../../src/lib/units';
-import { ago, DAY, lift, log, NOW, over, run, workout } from './analysis-helpers';
+import { ago, DAY, lift, log, night, NOW, over, run, workout } from './analysis-helpers';
 
 // The runs, rides and swims: taking them in, and what is said about them.
 
@@ -121,6 +123,38 @@ describe('what is said', () => {
     const session = workout(1, { [bench.id]: {} }); // an hour long
     const at = (hours: number) => run(1, { startedAt: ago(1) + hours * HOUR, seconds: 1800 });
     expect([-3.6, -3.4, -1, 0.5, 3.9, 4.1].map((hours) => isTogether(at(hours), session))).toEqual([false, true, true, true, true, false]);
+  });
+});
+
+describe('steps', () => {
+  const walked = (steps: number | null, from = 27, to = 1) => over(from, to, 1, (days) => night(days, { steps }));
+
+  it('are averaged over four weeks, without today, which is not over', () => {
+    expect(dailySteps([...walked(8000), night(0, { steps: 300 })], NOW)).toBe(8000);
+    expect(dailySteps([...walked(2000, 60, 30), ...walked(9000)], NOW)).toBe(9000);
+  });
+
+  it('need a week of days with a count; one kept from before steps were fetched has none', () => {
+    expect(dailySteps(walked(8000, 6, 1), NOW)).toBeNull();
+    expect(dailySteps(walked(8000, 7, 1), NOW)).toBe(8000);
+    expect(dailySteps(walked(null), NOW)).toBeNull();
+    const { steps: _steps, ...old } = night(3);
+    expect(dailySteps([...walked(8000, 6, 1), old as ReturnType<typeof night>], NOW)).toBeNull();
+    expect(stepStatements(walked(8000, 6, 1), NOW)).toEqual([]);
+  });
+
+  it.each([[4940, 'watch', 'Few steps a day', 'About 4,900 on'], [6000, 'ok', 'A fair number of steps a day', 'About 6,000 on'], [12_340, 'ok', 'Plenty of steps a day', 'About 12,300 on']])(
+    '%i a day is said to be what it is, as something that goes together', (steps, tone, title, amount) => {
+      const [said] = stepStatements(walked(steps), NOW);
+      expect(said).toMatchObject({ id: 'steps', tone, title, sources: ['ding2025', 'paluch2022'] });
+      expect(said.text).toContain(amount);
+      expect(said.text).toContain('not what causes what');
+    });
+
+  it('are shown a week at a time, as the average day in thousands', () => {
+    // NOW is a Sunday: the week still running has the six days before it, the one before all seven.
+    const found = weeklySteps([...walked(6000, 13, 7), ...walked(9000, 6, 1), night(0, { steps: 100 })], NOW, 3);
+    expect(found.map(({ value }) => value)).toEqual([0, 6, 9]);
   });
 });
 

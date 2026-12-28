@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn, Footprints, Gauge, HeartPulse, MoveRight, Scale } from 'lucide-react';
+import { ChartNoAxesColumn, Dumbbell, Footprints, Gauge, HeartPulse, MoveRight, Scale } from 'lucide-react';
 import { useMemo } from 'react';
 import { areas } from '../../lib/analysis';
 import type { AreaId } from '../../lib/analysis';
@@ -6,13 +6,14 @@ import type { AppState } from '../../lib/types';
 import { LinkRow, Page, Redirect, Section } from '../../ui/layout';
 import { Cardio } from './Cardio';
 import { Effort } from './Effort';
+import { Load } from './Load';
 import { Plateaus } from './Plateaus';
 import { Recovery } from './Recovery';
 import { Volume } from './Volume';
 import { Weight } from './Weight';
 
 const ICONS: Record<AreaId, typeof Scale> = {
-  volume: ChartNoAxesColumn, effort: Gauge, plateaus: MoveRight, weight: Scale, recovery: HeartPulse, cardio: Footprints,
+  volume: ChartNoAxesColumn, effort: Gauge, load: Dumbbell, plateaus: MoveRight, weight: Scale, recovery: HeartPulse, cardio: Footprints,
 };
 
 /** The Analysis tab, and the pages behind it. */
@@ -21,6 +22,7 @@ export function Analysis({ state, page }: { state: AppState; page: string | unde
     case undefined: return <Overview state={state} />;
     case 'volume': return <Volume state={state} />;
     case 'effort': return <Effort state={state} />;
+    case 'load': return <Load state={state} />;
     case 'plateaus': return <Plateaus state={state} />;
     case 'weight': return <Weight state={state} />;
     case 'recovery': return <Recovery state={state} />;

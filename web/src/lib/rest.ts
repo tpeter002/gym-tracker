@@ -1,3 +1,4 @@
+import { isCompound } from './exercises';
 import { signal } from './signal';
 import type { AppState, Exercise, Settings } from './types';
 
@@ -14,7 +15,6 @@ export const rest = signal<Rest | null>(null);
 
 /** The lengths offered in Settings, in seconds; 0 switches the timer off. */
 export const REST_CHOICES = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300] as const;
-export const DEFAULT_REST_SECONDS = 120;
 /** What "Add 30 Seconds" adds. */
 export const REST_EXTENSION_SECONDS = 30;
 /** How long "Rest over" stays on screen before it goes away by itself. */
@@ -29,12 +29,18 @@ export function fmtRest(seconds: number): string {
 /** Whole seconds still to go, counted the way a countdown is read: 1 until the very end, never below 0. */
 export const restLeft = (value: Rest, now = Date.now()) => Math.max(0, Math.ceil((value.endsAt - now) / 1000));
 
+type RestSettings = Pick<Settings, 'restSeconds' | 'compoundRestSeconds'>;
+
+/** What Settings say for a lift of this name: compound lifts have a length of their own, unless the timer is off. */
+export const settingsRest = (name: string, settings: RestSettings): number =>
+  (settings.restSeconds > 0 && isCompound(name) ? settings.compoundRestSeconds : settings.restSeconds);
+
 /**
  * How long the rest after a set of `exercise` is: its own length when it has
  * one, otherwise what Settings say. 0 means none.
  */
-export const restFor = (exercise: Pick<Exercise, 'restSeconds'> | undefined, settings: Pick<Settings, 'restSeconds'>): number =>
-  exercise?.restSeconds ?? settings.restSeconds;
+export const restFor = (exercise: Pick<Exercise, 'name' | 'restSeconds'> | undefined, settings: RestSettings): number =>
+  exercise?.restSeconds ?? settingsRest(exercise?.name ?? '', settings);
 
 /** Gives an exercise a rest length of its own; null puts it back to what Settings say. */
 export function setExerciseRest(state: AppState, exerciseId: string, seconds: number | null): void {

@@ -1,15 +1,18 @@
 import { weekStart, weekStarts } from './calendar';
-import { compare, sum } from './numbers';
+import { dayId, dayIndex } from './days';
+import { compare, mean, sum } from './numbers';
 import { againstForm, chanceVerdict, sessionForms } from './recovery';
 import type { Pattern } from './recovery';
 import type { Statement } from './sources';
 import { ACTIVITY_KINDS } from './types';
-import type { Activity, ActivityKind, AppState, Workout } from './types';
+import type { Activity, ActivityKind, AppState, Reading, Workout } from './types';
 import { fmtCount, fmtNumber } from './units';
 import { PERIOD_DAYS } from './volume';
 
 // Runs, rides and swims beside the lifting: enough of them for health, and
 // whether they get in the way.
+
+// Steps come from the same watch and are read here too: they are about health, not lifting.
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -103,6 +106,52 @@ export function cardioStatements(state: Pick<AppState, 'activities' | 'workouts'
       'A later pooling of 59 found leg strength growing somewhat less in men, not in women.',
   });
   return said;
+}
+
+/** Where the curve of steps against the risk of dying bends: from about 5,000 to 7,000 a day (Ding 2025). */
+export const FEW_STEPS = 5000;
+export const MOST_OF_IT_STEPS = 7000;
+/** Fewer days with a count than this in four weeks are no average. */
+export const STEP_MIN_DAYS = 7;
+
+/** The step counts there are, by day; today isn't over, so it is left out. */
+const stepDays = (readings: readonly Reading[], now: number): { day: number; steps: number }[] =>
+  readings.flatMap((reading) => {
+    const day = dayIndex(reading.id);
+    // A reading kept from before steps were fetched has none.
+    return typeof reading.steps === 'number' && day < dayIndex(dayId(now)) ? [{ day, steps: reading.steps }] : [];
+  });
+
+/** Steps a day over the last four weeks; null without enough days. */
+export function dailySteps(readings: readonly Reading[], now = Date.now()): number | null {
+  const recent = stepDays(readings, now).filter(({ day }) => day >= dayIndex(dayId(now)) - PERIOD_DAYS);
+  return recent.length >= STEP_MIN_DAYS ? mean(recent.map(({ steps }) => steps)) : null;
+}
+
+/** The average day of each of the last `weeks` calendar weeks, in thousands of steps, oldest first; 0 for a week without a count. */
+export function weeklySteps(readings: readonly Reading[], now = Date.now(), weeks = 12): { start: number; value: number }[] {
+  const days = stepDays(readings, now);
+  return weekStarts(now, weeks).map((start) => {
+    const first = dayIndex(dayId(start));
+    const own = days.filter(({ day }) => day >= first && day < first + 7).map(({ steps }) => steps);
+    return { start, value: own.length > 0 ? mean(own) / 1000 : 0 };
+  });
+}
+
+/** What the steps say; nothing until there are enough days of them. */
+export function stepStatements(readings: readonly Reading[], now = Date.now()): Statement[] {
+  const steps = dailySteps(readings, now);
+  if (steps === null) return [];
+  const amount = (Math.round(steps / 100) * 100).toLocaleString('en-GB');
+  const [tone, title] = steps < FEW_STEPS ? ['watch', 'Few steps a day'] as const
+    : steps < MOST_OF_IT_STEPS ? ['ok', 'A fair number of steps a day'] as const
+      : ['ok', 'Plenty of steps a day'] as const;
+  return [{
+    id: 'steps', tone, evidence: 'solid', sources: ['ding2025', 'paluch2022'], title,
+    text: `About ${amount} on an average day of the last four weeks; days without the watch on count as low. Pooled, 7,000 steps a day went with a 47% lower risk of dying than 2,000, ` +
+      'with the curve flattening from about 5,000 to 7,000 on; under the age of 60 it went on falling up to 8,000 to 10,000. ' +
+      'Such studies show what goes together, not what causes what, and this is about health, not lifting.',
+  }];
 }
 
 /** Lifting with cardio in the day before it against lifting without, in the person's own log. */

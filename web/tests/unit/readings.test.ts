@@ -16,7 +16,7 @@ import type { Activity, AppState, Reading } from '../../src/lib/types';
 const NOW = new Date(2026, 11, 20, 9, 0).getTime(); // 20 December, in the morning
 
 const reading = (id: string, values: Partial<Reading> = {}): Reading => ({
-  id, hrv: 60, hrvStatus: 'balanced', sleepSeconds: 27_000, sleepStart: -50, sleepEnd: 420, sleepScore: 80, restingHR: 50, stress: 30, batteryHigh: 90, batteryLow: 20, ...values,
+  id, hrv: 60, hrvStatus: 'balanced', sleepSeconds: 27_000, sleepStart: -50, sleepEnd: 420, sleepScore: 80, restingHR: 50, stress: 30, batteryHigh: 90, batteryLow: 20, steps: 8000, ...values,
 });
 
 const activity: Activity = {
@@ -28,7 +28,7 @@ const NO_ACTIVITIES = { activities: [], activities_since: '2026-08-23' };
 
 /** A day as the analyzer sends it. */
 const sent = (date: string, values: Record<string, unknown> = {}) => ({
-  date, hrv: 60, hrv_status: 'BALANCED', sleep_seconds: 27_000, sleep_start: -50, sleep_end: 420, sleep_score: 80, resting_hr: 50, stress: 30, battery_high: 90, battery_low: 20, ...values,
+  date, hrv: 60, hrv_status: 'BALANCED', sleep_seconds: 27_000, sleep_start: -50, sleep_end: 420, sleep_score: 80, resting_hr: 50, stress: 30, battery_high: 90, battery_low: 20, steps: 8000, ...values,
 });
 
 describe('days', () => {
@@ -53,8 +53,8 @@ describe("a day from the analyzer's answer", () => {
   });
 
   it('keeps only values that can be true', () => {
-    const read = readReading(sent('2026-12-20', { hrv: 0, sleep_seconds: 600, sleep_score: 140, resting_hr: '50', stress: null, battery_high: -1 }));
-    expect(read).toEqual(reading('2026-12-20', { hrv: null, sleepSeconds: null, sleepStart: null, sleepEnd: null, sleepScore: null, restingHR: null, stress: null, batteryHigh: null }));
+    const read = readReading(sent('2026-12-20', { hrv: 0, sleep_seconds: 600, sleep_score: 140, resting_hr: '50', stress: null, battery_high: -1, steps: 0 }));
+    expect(read).toEqual(reading('2026-12-20', { hrv: null, sleepSeconds: null, sleepStart: null, sleepEnd: null, sleepScore: null, restingHR: null, stress: null, batteryHigh: null, steps: null }));
   });
 
   it('has no hours of the night without a night', () => {
@@ -164,7 +164,7 @@ describe('fetching', () => {
   });
 
   it('skips what is not a reading in the answer', async () => {
-    answer = () => json(200, { ...NO_ACTIVITIES, days: [sent('2026-12-20'), { date: 'tomorrow', hrv: 60 }, null, sent('2026-12-19', { hrv: 9999, sleep_seconds: null, sleep_score: null, resting_hr: null, stress: null, battery_high: null, battery_low: null })], problems: [] });
+    answer = () => json(200, { ...NO_ACTIVITIES, days: [sent('2026-12-20'), { date: 'tomorrow', hrv: 60 }, null, sent('2026-12-19', { hrv: 9999, sleep_seconds: null, sleep_score: null, resting_hr: null, stress: null, battery_high: null, battery_low: null, steps: null })], problems: [] });
     await fetchReadings(NOW);
     expect(getState().readings.map((item) => item.id)).toEqual(['2026-12-20']);
   });
@@ -289,6 +289,20 @@ describe('fetching', () => {
     expect(requests).toHaveLength(1);
     expect(readingsProblem.get()).toContain('older than the app');
     expect(getState().settings.readingsVersion).toBe(0);
+  });
+
+  it('takes an analyzer that sends no steps for an older one too, and catches up once it is not', async () => {
+    const { steps: _steps, ...without } = sent('2026-12-20');
+    answer = () => json(200, { ...NO_ACTIVITIES, days: [without], problems: [] });
+    replaceState({ ...emptyState(), readings: [reading('2026-12-20')], settings: { ...defaultSettings(), garminKey: 'key-made-up', readingsFetchedAt: NOW - 86_400_000, readingsVersion: 2 } });
+    await refreshReadings(NOW);
+    expect(readingsProblem.get()).toContain('leaves out the steps');
+    expect(getState().settings.readingsVersion).toBe(2);
+    answer = () => json(200, { ...NO_ACTIVITIES, days: [sent('2026-12-20')], problems: [] });
+    await fetchReadings(NOW + 60_000);
+    expect(requests[1].body.start).toBe('2026-08-23');
+    expect(readingsProblem.get()).toBeNull();
+    expect(getState().settings.readingsVersion).toBe(READINGS_VERSION);
   });
 
   it('waits an hour after a refusal before trying by itself again', async () => {

@@ -21,6 +21,7 @@ import {
   addExercise, addSet, deleteSet, deleteWorkout, finishEditing, finishWorkout, hasCompletedSets, hasOpenSets,
   moveEntry, nextWeight, previousSets, removeEntry, restoreWorkout, rowLabels, setWorkoutTimes, takesDumbbells, updateSet,
 } from '../lib/workouts';
+import { variantNotes } from '../lib/variants';
 import { webLink } from '../lib/videos';
 import { BestToast } from '../ui/BestToast';
 import { DecimalField, IntegerField } from '../ui/controls';
@@ -372,6 +373,7 @@ function EntrySection({ workoutId, entry, exercise, previous, rank, stalledFor, 
   const [showRest, setShowRest] = useState(false);
   const labels = rowLabels(entry.sets);
   const video = webLink(exercise?.videoURL ?? null);
+  const [variant] = useMemo(() => variantNotes(entry.exerciseName), [entry.exerciseName]);
   return (
     <>
       <Section label={entry.exerciseName}>
@@ -381,6 +383,8 @@ function EntrySection({ workoutId, entry, exercise, previous, rank, stalledFor, 
             {takesDumbbells(exercise) && <DumbbellToggle workoutId={workoutId} entry={entry} />}
             {stalledFor !== undefined && <p className="caption warm">No better set in the last {stalledFor} sessions</p>}
             {exercise?.notes && <p className="caption secondary prewrap">{exercise.notes}</p>}
+            {/* Only while there is a choice to make: once a set is ticked it is decided. */}
+            {rests && variant && !entry.sets.some((set) => set.isDone) && <p className="caption secondary">{variant.short}</p>}
           </div>
           {rank && <RankBadge rank={rank} size={30} />}
           {video && (
@@ -422,6 +426,7 @@ function EntrySection({ workoutId, entry, exercise, previous, rank, stalledFor, 
             unit={unit}
             effort={effort}
             restSeconds={rests ? restFor(exercise, settings) : 0}
+            timed={rests}
           />
         ))}
         <button className="row add-set" onClick={() => update((draft) => addSet(draft, workoutId, entry.id))}>
@@ -454,9 +459,11 @@ interface SetRowProps {
   effort: EffortScale;
   /** How long the rest that ticking this set starts is; 0 for none. */
   restSeconds: number;
+  /** Whether a tick is the moment the set was done: while logging, not while correcting an old workout. */
+  timed: boolean;
 }
 
-const SetRow = memo(function SetRow({ workoutId, entryId, set, label, previous, unit, effort, restSeconds }: SetRowProps) {
+const SetRow = memo(function SetRow({ workoutId, entryId, set, label, previous, unit, effort, restSeconds, timed }: SetRowProps) {
   const repsField = useRef<HTMLInputElement>(null);
   const change = (patch: Partial<SetEntry>) => update((draft) => updateSet(draft, workoutId, entryId, set.id, patch));
 
@@ -469,7 +476,7 @@ const SetRow = memo(function SetRow({ workoutId, entryId, set, label, previous, 
     const weight = set.weight === null && set.reps === null && previous ? previous.weight : set.weight;
     const reps = set.reps ?? previous?.reps ?? null;
     if (reps === null) return repsField.current?.focus(); // nothing to log yet
-    change({ weight, reps, isDone: true });
+    change({ weight, reps, isDone: true, ...(timed ? { doneAt: Date.now() } : {}) });
     startRest(getState().settings, Date.now(), restSeconds);
   };
 

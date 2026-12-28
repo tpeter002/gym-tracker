@@ -4,6 +4,7 @@ import { requestStart } from '../lib/actions';
 import { backupReminder, snoozeBackupReminder } from '../lib/backup';
 import type { BackupReminder } from '../lib/backup';
 import { cloudConfig } from '../lib/cloud/config';
+import { shortWorkout } from '../lib/short';
 import { update } from '../lib/store';
 import { byNewest, nextWorkout, toTryFor } from '../lib/suggestions';
 import type { Routine } from '../lib/suggestions';
@@ -13,6 +14,7 @@ import { activeWorkout, finishedWorkouts, savedRoutines } from '../lib/workouts'
 import { Link, LinkRow, Page, Section } from '../ui/layout';
 import { saveBackup } from '../ui/downloads';
 import { ExerciseLabel, ResumeCard, WorkoutRow, WorkoutSummary } from '../ui/parts';
+import { ShortWorkout } from './ShortWorkout';
 
 /** How many finished workouts the landing tab lists; the rest are under History. */
 const RECENT_SHOWN = 5;
@@ -32,6 +34,7 @@ export function Home({ state }: { state: AppState }) {
   );
   const next = useMemo(() => nextWorkout(state), [state.workouts]);
   const routines = useMemo(() => savedRoutines(state), [state.workouts]);
+  const short = useMemo(() => (active ? [] : shortWorkout(state)), [active, state.workouts, state.exercises]);
   // With an account the log is kept elsewhere already; without one a file is the only other copy.
   const reminder = cloudConfig ? null : backupReminder(state);
 
@@ -82,6 +85,8 @@ export function Home({ state }: { state: AppState }) {
           ))}
         </Section>
       )}
+
+      {short.length > 0 && <ShortWorkout lifts={short} />}
 
       <Section
         title="To try"
